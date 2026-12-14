@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { supabase, errText } from '../../lib/supabase';
 import { useStore, isAdmin } from '../../lib/store';
 import { Avatar, Sheet, toast } from '../../lib/ui';
-import { IconClose, IconEdit, IconReply, IconSend, IconTrash } from '../../lib/icons';
+import { IconClose, IconEdit, IconReply, IconSend, IconShield, IconTrash } from '../../lib/icons';
+import { ModerationSheet } from '../admin/ModerationSheet';
 
 export const EMOJIS = ['🔥', '💪', '👏', '❤️', '😂'] as const;
 const PAGE = 100;
@@ -10,7 +11,11 @@ const PAGE = 100;
 interface Msg {
   id: number; user_id: string; kind: 'user' | 'system'; text: string; reply_to: number | null;
   created_at: string; edited_at: string | null; deleted_at: string | null;
-  hidden_reason?: 'mat' | 'link' | null;  // приходит только автору и админу
+  hidden_reason?: 'mat' | 'link' | 'shadow' | null;  // приходит только автору и админу
+}
+interface MyStatus {
+  muted: boolean; muted_until: string | null; mute_reason: string | null;
+  warn_id: number | null; warn_reason: string | null; warn_at: string | null; min_interval_sec: number;
 }
 interface Reaction { message_id: number; user_id: string; emoji: string }
 interface PubProfile { user_id: string; nickname: string; avatar: string | null }
@@ -40,7 +45,24 @@ export function ChatScreen() {
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const blocked = !!s.profile?.blocked;
+  const [status, setStatus] = useState<MyStatus | null>(null);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const [mod, setMod] = useState<{ id: string; nick: string } | null>(null);
+  const blocked = status ? status.muted : !!s.profile?.blocked;
+  const cooldown = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
+
+  const loadStatus = useCallback(async () => {
+    const { data } = await supabase.rpc('chat_my_status');
+    if (data?.[0]) setStatus(data[0] as MyStatus);
+  }, []);
+  useEffect(() => { void loadStatus(); }, [loadStatus]);
+  // тик для обратного отсчёта на кнопке
+  useEffect(() => {
+    if (cooldownUntil <= Date.now()) return;
+    const t = setInterval(() => { setNow(Date.now()); if (Date.now() >= cooldownUntil) clearInterval(t); }, 250);
+    return () => clearInterval(t);
+  }, [cooldownUntil]);
 
   // профили только тех, кто есть в переписке и ещё не загружен (аватары бывают тяжёлыми)
   const loadPeople = useCallback(async (ids: string[]) => {
@@ -144,9 +166,15 @@ export function ChatScreen() {
       if (error) toast(errText(error));
       else { setEditing(null); setText(''); }
     } else {
+      if (cooldown > 0) { setSending(false); return; }
       const { data, error } = await supabase.from('chat_messages').insert({ text: t, reply_to: replyTo?.id ?? null }).select().single();
-      if (error) toast(errText(error));
-      else {
+      if (error) {
+        toast(errText(error));
+        const wait = /через (\d+) сек/.exec(error.message)?.[1];
+        if (wait) { setCooldownUntil(Date.now() + +wait * 1000); setNow(Date.now()); }
+        if (/ограничил|отключил/.test(error.message)) void loadStatus();
+      } else {
+        if (status?.min_interval_sec) { setCooldownUntil(Date.now() + status.min_interval_sec * 1000); setNow(Date.now()); }
         stick.current = true;
         setMsgs((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data as Msg]));
         setText(''); setReplyTo(null);
@@ -223,7 +251,7 @@ export function ChatScreen() {
                     </button>
                     {m.hidden_reason && !m.deleted_at && isAdmin() && (
                       <div className="text-[11px] text-muted mt-1 px-1">
-                        Скрыто фильтром ({m.hidden_reason === 'mat' ? 'мат' : 'ссылка'}) — видят только автор и админ
+                        {m.hidden_reason === 'shadow' ? 'Теневой мут' : `Скрыто фильтром (${m.hidden_reason === 'mat' ? 'мат' : 'ссылка'})`} — видят только автор и админ
                       </div>
                     )}
                     {counts.length > 0 && !m.deleted_at && (
@@ -246,6 +274,17 @@ export function ChatScreen() {
       {/* поле ввода */}
       <div className="fixed inset-x-0 z-30 bg-bg/95 backdrop-blur border-t border-line/60" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
         <div className="max-w-xl mx-auto px-3 py-2">
+          {status?.warn_id && (
+            <div className="card border-gold/60 p-3 mb-2" role="alert">
+              <div className="font-bold mb-1">Предупреждение от админа</div>
+              {status.warn_reason && <p className="text-sm mb-1">Причина: {status.warn_reason}</p>}
+              <p className="text-xs text-muted mb-2">Давай общаться уважительно — иначе писать в чат станет нельзя.</p>
+              <button className="btn-gold w-full" onClick={async () => {
+                await supabase.rpc('chat_ack_warning', { wid: status.warn_id });
+                setStatus({ ...status, warn_id: null });
+              }}>Понятно</button>
+            </div>
+          )}
           {(replyTo || editing) && (
             <div className="flex items-center gap-2 text-sm mb-2 px-1">
               <span className="text-goldink shrink-0">{editing ? <IconEdit size={16} /> : <IconReply size={16} />}</span>
@@ -256,7 +295,12 @@ export function ChatScreen() {
             </div>
           )}
           {blocked ? (
-            <div className="text-center text-muted text-sm py-3">Отправка сообщений ограничена администратором.</div>
+            <div className="text-center text-muted text-sm py-3 px-2">
+              {status?.muted_until
+                ? <>Админ ограничил тебе чат до {new Date(status.muted_until).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}.</>
+                : 'Админ отключил тебе возможность писать в чат.'}
+              {status?.mute_reason && <> Причина: {status.mute_reason}</>}
+            </div>
           ) : (
             <div className="flex items-end gap-2">
               <textarea
@@ -268,7 +312,10 @@ export function ChatScreen() {
                 onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(128, e.target.scrollHeight) + 'px'; }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); void send(); } }}
               />
-              <button className="btn-gold !px-0 w-12 shrink-0" onClick={send} disabled={!text.trim() || sending} aria-label="Отправить"><IconSend size={20} /></button>
+              <button className="btn-gold !px-0 w-12 shrink-0 tabular-nums font-bold" onClick={send} disabled={!text.trim() || sending || (cooldown > 0 && !editing)}
+                aria-label={cooldown > 0 && !editing ? `Можно отправить через ${cooldown} сек` : 'Отправить'}>
+                {cooldown > 0 && !editing ? cooldown : <IconSend size={20} />}
+              </button>
             </div>
           )}
           {text.length > 900 && <div className="text-xs text-muted text-right mt-1">{text.length} / 1000</div>}
@@ -294,6 +341,11 @@ export function ChatScreen() {
               {menu.user_id === me && menu.kind === 'user' && (
                 <button className="btn-ghost justify-start" onClick={() => { setEditing(menu); setReplyTo(null); setText(menu.text); setMenu(null); }}><IconEdit size={20} /> Изменить</button>
               )}
+              {isAdmin() && menu.user_id !== me && menu.kind === 'user' && (
+                <button className="btn-ghost justify-start" onClick={() => { setMod({ id: menu.user_id, nick: name(menu.user_id) }); setMenu(null); }}>
+                  <IconShield size={20} /> Модерация: {name(menu.user_id)}
+                </button>
+              )}
               {(menu.user_id === me || isAdmin()) && (
                 <button className="btn-danger justify-start" onClick={() => { void remove(menu); setMenu(null); }}><IconTrash size={20} /> Удалить{menu.user_id !== me ? ' (админ)' : ''}</button>
               )}
@@ -301,6 +353,8 @@ export function ChatScreen() {
           </>
         )}
       </Sheet>
+
+      {mod && <ModerationSheet userId={mod.id} nickname={mod.nick} onClose={() => setMod(null)} />}
 
       <Sheet open={!!who} onClose={() => setWho(null)} title={who ? `Реакция ${who.emoji}` : ''}>
         {who && reactions.filter((r) => r.message_id === who.msg && r.emoji === who.emoji).map((r) => (

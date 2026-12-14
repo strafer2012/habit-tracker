@@ -59,6 +59,7 @@ npm run build           # tsc + сборка в dist/
 - Приватность: чужие профили — только через view `public_profiles` (ник, аватар, уровень при участии в рейтинге). Рейтинг — функция `leaderboard()`; названия привычек — только `is_public` через `public_habits()`.
 - Уведомления админа: таблица `admin_notifications` (select только `is_admin()`, вставка только триггерами, напр. `notify_new_user` на `profiles`). Новый вид — расширить check `kind` миграцией. Колокольчик — `src/modules/admin/AdminBell.tsx`.
 - Фильтр чата: триггер `chat_filter` ставит `chat_messages.hidden_reason` ('mat' | 'link'); RLS `chat_select` показывает такие сообщения только автору и админу. Слова — таблица `chat_filter_words` (шаблоны `слово`, `корень*`, `*корень*`), нормализация — `chat_norm`.
+- Модерация чата (миграция ..._chat_moderation): `chat_rules` (антифлуд, правит админ), `chat_sanctions` (warn/mute/shadow, без грантов — только через RPC `admin_chat_*`, `chat_my_status`, `chat_ack_warning`). Проверки — в триггере `chat_guard`; в политиках использовать `me_chat_muted()`. Теневой мут = hidden_reason 'shadow', участнику не раскрывается. UI — `admin/ModerationSheet.tsx`.
 - Любой новый RPC: `security definer set search_path = public`, проверка `auth.uid()`/`is_admin()`, явный `grant execute ... to authenticated`; внутренние — `revoke execute ... from public, anon, authenticated`.
 
 ## Как добавить модуль

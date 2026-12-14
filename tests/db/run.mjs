@@ -340,7 +340,7 @@ const say = async (c, text) => {
   for (let i = 0; ; i++) {
     await sleep(2100);
     const r = await c.from('chat_messages').insert({ text }).select().single();
-    if (r.error && /Слишком часто/.test(r.error.message) && i < 30) { await sleep(5000); continue; }
+    if (r.error && /Слишком|Не так быстро/.test(r.error.message) && i < 30) { await sleep(5000); continue; }
     return ok(r);
   }
 };
@@ -388,6 +388,77 @@ await test('список слов: админ правит, участник н�
   bad(await B.from('chat_filter_words').insert({ pattern: 'привет' }), 'insert участником');
   const m = await say(C, `тестслово${rnd.replace(/[^a-z]/g, '')}ами`);
   assert.equal(m.hidden_reason, 'mat');
+});
+
+console.log('Антифлуд и модерация');
+const uid = async (c) => ok(await c.auth.getUser()).user.id;
+await test('пауза между сообщениями и запрет повтора', async () => {
+  await say(C, `первое ${rnd}`);
+  const r = await C.from('chat_messages').insert({ text: `второе ${rnd}` });
+  assert.match(r.error?.message ?? '', /Не так быстро: следующее сообщение через \d+ сек/);
+  await sleep(5200);
+  const d = await C.from('chat_messages').insert({ text: `  ПЕРВОЕ ${rnd} ` });
+  assert.match(d.error?.message ?? '', /уже отправлено/);
+});
+await test('админа антифлуд не ограничивает', async () => {
+  ok(await A.from('chat_messages').insert({ text: `объявление 1 ${rnd}` }));
+  ok(await A.from('chat_messages').insert({ text: `объявление 2 ${rnd}` }));
+});
+await test('мут на время: нельзя писать и ставить реакции, видна причина; снятие', async () => {
+  ok(await A.rpc('admin_chat_sanction', { uid: bId, k: 'mute', minutes: 60, why: 'флуд' }));
+  const r = await B.from('chat_messages').insert({ text: `можно? ${rnd}` });
+  assert.match(r.error?.message ?? '', /ограничил тебе чат до .*Причина: флуд/);
+  bad(await B.from('chat_reactions').insert({ message_id: (await say(C, `для реакции ${rnd}`)).id, emoji: '🔥' }), 'реакция в муте');
+  const st = ok(await B.rpc('chat_my_status'))[0];
+  assert.equal(st.muted, true); assert.ok(st.muted_until); assert.equal(st.mute_reason, 'флуд');
+  ok(await A.rpc('admin_chat_lift', { uid: bId, k: 'mute' }));
+  assert.equal(ok(await B.rpc('chat_my_status'))[0].muted, false);
+  await say(B, `снова тут ${rnd}`);
+});
+await test('мут навсегда', async () => {
+  ok(await A.rpc('admin_chat_sanction', { uid: bId, k: 'mute', minutes: null, why: null }));
+  const r = await B.from('chat_messages').insert({ text: `эй ${rnd}` });
+  assert.match(r.error?.message ?? '', /отключил тебе возможность писать/);
+  ok(await A.rpc('admin_chat_lift', { uid: bId, k: 'mute' }));
+});
+await test('теневой мут: пишет, но видят только он и админ; сам об этом не знает', async () => {
+  ok(await A.rpc('admin_chat_sanction', { uid: bId, k: 'shadow', minutes: 1440, why: 'спам' }));
+  const m = await say(B, `тень ${rnd}`);
+  assert.equal(m.hidden_reason, 'shadow');
+  assert.equal(ok(await C.from('chat_messages').select('id').eq('id', m.id)).length, 0);
+  assert.equal(ok(await A.from('chat_messages').select('id').eq('id', m.id)).length, 1);
+  const st = ok(await B.rpc('chat_my_status'))[0];
+  assert.equal(st.muted, false);
+  assert.ok(!('shadow' in st) && !JSON.stringify(st).includes('спам'));
+  ok(await A.rpc('admin_chat_lift', { uid: bId, k: 'shadow' }));
+  assert.equal((await say(B, `свет ${rnd}`)).hidden_reason, null);
+});
+await test('предупреждение: участник видит причину и подтверждает', async () => {
+  const cId = await uid(C);
+  ok(await A.rpc('admin_chat_sanction', { uid: cId, k: 'warn', minutes: null, why: 'без оскорблений, пожалуйста' }));
+  const st = ok(await C.rpc('chat_my_status'))[0];
+  assert.equal(st.warn_reason, 'без оскорблений, пожалуйста');
+  ok(await C.rpc('chat_ack_warning', { wid: st.warn_id }));
+  assert.equal(ok(await C.rpc('chat_my_status'))[0].warn_id, null);
+  const s = ok(await A.rpc('admin_chat_status')).find((r) => r.user_id === cId);
+  assert.equal(s.warnings, 1);
+  assert.ok(ok(await A.rpc('admin_chat_history', { uid: cId })).length >= 1);
+});
+await test('удаление всех сообщений участника за сутки', async () => {
+  const n = ok(await A.rpc('admin_chat_purge', { uid: bId, hours: 24 }));
+  assert.ok(n > 0);
+  assert.equal(ok(await C.from('chat_messages').select('id').eq('user_id', bId).is('deleted_at', null)).length, 0);
+});
+await test('участник не может модерировать, читать санкции и править правила; админа не замьютить', async () => {
+  const cId = await uid(C);
+  bad(await B.rpc('admin_chat_sanction', { uid: cId, k: 'mute', minutes: 60, why: 'x' }), 'санкция участником');
+  bad(await B.rpc('admin_chat_status'), 'статус участником');
+  bad(await B.from('chat_sanctions').select('*'), 'чтение санкций');
+  const u = ok(await B.from('chat_rules').update({ value: 0 }).eq('key', 'min_interval_sec').select());
+  assert.equal(u.length, 0);
+  bad(await A.rpc('admin_chat_sanction', { uid: aId, k: 'mute', minutes: 60, why: 'x' }), 'мут себя');
+  ok(await A.from('chat_rules').update({ value: 3 }).eq('key', 'min_interval_sec'));
+  ok(await A.from('chat_rules').update({ value: 5 }).eq('key', 'min_interval_sec'));
 });
 
 console.log(`\n${passed} пройдено, ${failures.length} упало`);
