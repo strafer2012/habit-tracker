@@ -36,7 +36,7 @@ jobs:
     # Применяет новые миграции к боевой базе. Нужны секреты SUPABASE_ACCESS_TOKEN,
     # SUPABASE_PROJECT_REF и SUPABASE_DB_PASSWORD; без них шаг пропускается.
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
