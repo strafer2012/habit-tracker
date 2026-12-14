@@ -17,6 +17,27 @@ const svg = ({ rx, view }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="
 const dir = new URL('../public/icons/', import.meta.url);
 const ICON = { rx: 190, view: '120 120 840 840' };
 fs.writeFileSync(new URL('icon.svg', dir), svg(ICON));
+// Тёмный вариант (золотые буквы на чёрном) — для экрана загрузки
+const dark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="120 120 840 840">
+  <defs>
+    <clipPath id="c"><rect x="120" y="120" width="840" height="840" rx="190"/></clipPath>
+    <radialGradient id="glow" cx="0.72" cy="0.2" r="0.55"><stop offset="0" stop-color="#4a3a1a"/><stop offset="1" stop-color="#0b0b0d" stop-opacity="0"/></radialGradient>
+    <linearGradient id="lt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2d07c"/><stop offset="1" stop-color="#d4a03c"/></linearGradient>
+    <linearGradient id="lb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d4a03c"/><stop offset="1" stop-color="#f2d07c"/></linearGradient>
+    <pattern id="st" width="46" height="46" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><path d="M0 0V46" stroke="#d9a640" stroke-opacity="0.07" stroke-width="2"/></pattern>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect x="0" y="0" width="1080" height="1080" fill="#0b0b0d"/>
+    <rect x="0" y="0" width="1080" height="1080" fill="url(#glow)"/>
+    <rect x="0" y="0" width="1080" height="1080" fill="url(#st)"/>
+  </g>
+  <rect x="121" y="121" width="838" height="838" rx="189" fill="none" stroke="#d9a640" stroke-opacity="0.25" stroke-width="2"/>
+  <g fill="url(#lt)"><path d="${F}"/><path d="${D}" fill-rule="evenodd"/></g>
+  <rect x="425" y="751" width="230" height="13" rx="6.5" fill="url(#lb)"/>
+</svg>
+`;
+fs.writeFileSync(new URL('logo-dark.svg', dir), dark);
+
 const b = await chromium.launch();
 const p = await b.newPage();
 for (const [name, size, opts] of [

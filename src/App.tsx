@@ -70,11 +70,13 @@ function Shell() {
     <div className="min-h-screen flex flex-col">
       <header className="sticky top-0 z-30 bg-bg/90 backdrop-blur pt-safe">
         <div className="max-w-xl mx-auto w-full flex items-center justify-between px-4 h-14">
-          <a href="#/today" className="flex items-center gap-2.5 min-w-0" aria-label="Формула Дисциплины — на главную">
-            <Logo size={34} />
-            <span className="flex flex-col leading-[1.05]">
-              <span className="text-[10.5px] font-bold tracking-[0.18em] text-goldink">ФОРМУЛА</span>
-              <span className="text-[18px] font-extrabold tracking-tight">Дисциплины</span>
+          <a href="#/today" className="flex items-center h-[34px] min-w-0" aria-label="Формула Дисциплины — на главную">
+            <span className="block rounded-[8px] shadow-[0_0_14px_rgba(217,166,64,0.35)]"><Logo size={34} /></span>
+            <span aria-hidden="true" className="mx-[10px] w-[1.5px] h-[28px] shrink-0"
+              style={{ background: 'linear-gradient(180deg, transparent, rgb(var(--gold)) 30%, rgb(var(--gold)) 70%, transparent)' }} />
+            <span className="flex flex-col justify-center gap-[3px] uppercase whitespace-nowrap">
+              <span className="text-[7px] leading-[7px] font-extrabold tracking-[3.3px] text-gold">ФОРМУЛА</span>
+              <span className="text-[16px] leading-[16px] font-black tracking-[0.4px] text-ink">ДИСЦИПЛИНЫ</span>
             </span>
           </a>
           <div className="flex items-center gap-1">
@@ -137,7 +139,8 @@ function Splash({ text }: { text?: string }) {
   return (
     <div className="min-h-screen grid place-items-center p-8 text-center">
       <div>
-        <div className="w-14 mx-auto mb-4"><Logo size={56} /></div>
+        <img src={`${import.meta.env.BASE_URL}icons/logo-dark.svg`} alt="Формула Дисциплины"
+          width={112} height={112} className="mx-auto mb-5 rounded-[26px] shadow-[0_0_40px_rgba(217,166,64,0.25)]" />
         <div className="text-muted">{text ?? 'Загрузка…'}</div>
       </div>
     </div>
