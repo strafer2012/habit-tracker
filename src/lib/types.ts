@@ -47,6 +47,7 @@ export interface Settings {
   soft_streak: boolean;
   auto_posts: boolean;
   chat_read_at: string;
+  admin_read_at?: string;
 }
 
 export interface Summary {

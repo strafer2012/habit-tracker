@@ -312,6 +312,28 @@ await test('флаг только для админа скрывает рейт�
   ok(await A.from('feature_flags').update({ admin_only: false }).eq('key', 'leaderboard'));
 });
 
+console.log('Уведомления админа');
+await test('админ видит «Новый пользователь» со ссылкой, участник — нет', async () => {
+  const rows = ok(await A.from('admin_notifications').select('kind, text, invite_code').order('id'));
+  const bob = rows.find((r) => r.text.includes(`Bob${rnd}`));
+  assert.ok(bob, JSON.stringify(rows));
+  assert.equal(bob.kind, 'new_user');
+  assert.match(bob.text, /^Новый пользователь: Bob\w+ — по ссылке «/);
+  assert.ok(bob.invite_code);
+  assert.ok(!rows.some((r) => r.text.includes(`Alex${rnd}`)), 'про самого админа уведомления нет');
+  assert.equal(ok(await B.from('admin_notifications').select('id')).length, 0);
+});
+await test('участник не может создавать уведомления', async () => {
+  bad(await B.from('admin_notifications').insert({ kind: 'new_user', text: 'x' }), 'insert');
+  bad(await A.from('admin_notifications').insert({ kind: 'new_user', text: 'x' }), 'insert admin');
+});
+await test('админ отмечает уведомления прочитанными', async () => {
+  const t = new Date().toISOString();
+  ok(await A.from('settings').update({ admin_read_at: t }).eq('user_id', aId));
+  const st = ok(await A.from('settings').select('admin_read_at').single());
+  assert.equal(Date.parse(st.admin_read_at), Date.parse(t));
+});
+
 console.log(`\n${passed} пройдено, ${failures.length} упало`);
 if (failures.length) process.exit(1);
 process.exit(0);

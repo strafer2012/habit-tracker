@@ -33,3 +33,4 @@ export const IconTrash = ({ size, ...p }: P) => <svg {...base(size)} {...p}><pat
 export const IconSend = ({ size, ...p }: P) => <svg {...base(size)} {...p}><path d="M4 12l16-8-6 17-3-7-7-2z" /></svg>;
 export const IconShield = ({ size, ...p }: P) => <svg {...base(size)} {...p}><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z" /></svg>;
 export const IconArchive = ({ size, ...p }: P) => <svg {...base(size)} {...p}><rect x="3" y="4" width="18" height="5" rx="1.5" /><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4" /></svg>;
+export const IconBell = ({ size, ...p }: P) => <svg {...base(size)} {...p}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16zM10 20.5a2 2 0 0 0 4 0" /></svg>;

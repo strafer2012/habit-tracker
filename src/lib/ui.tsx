@@ -1,6 +1,7 @@
 // Общие UI-компоненты
 import { useEffect, useState, type ReactNode } from 'react';
 import { IconClose } from './icons';
+import { createPortal } from 'react-dom';
 
 export function Screen({ title, subtitle, right, children }: {
   title: ReactNode; subtitle?: ReactNode; right?: ReactNode; children: ReactNode;
@@ -75,7 +76,8 @@ export function Sheet({ open, onClose, title, children }: {
     return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // Портал в body: иначе предок с backdrop-filter (шапка) становится рамкой для position:fixed
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto bg-surface rounded-t-3xl sm:rounded-3xl border border-line/60 pb-safe">
@@ -87,7 +89,8 @@ export function Sheet({ open, onClose, title, children }: {
         </div>
         <div className="px-5 pb-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
