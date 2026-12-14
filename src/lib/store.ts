@@ -1,0 +1,315 @@
+// Глобальное состояние приложения: данные пользователя, локальный кеш и офлайн-очередь.
+// Отметки применяются в интерфейсе сразу (оптимистично) и отправляются в фоне.
+import { useSyncExternalStore } from 'react';
+import { supabase, isNetworkError, errText } from './supabase';
+import { todayIn, type ISODate } from './dates';
+import type { Habit, Profile, Settings, Summary, Theme } from './types';
+import { applyTheme } from './theme';
+import { toast } from './ui';
+
+export interface Op { habit_id: string; date: ISODate; done: boolean }
+export interface Flag { key: string; enabled: boolean; admin_only: boolean; description: string | null }
+
+export interface State {
+  status: 'loading' | 'signedOut' | 'ready';
+  userId: string | null;
+  email: string | null;
+  profile: Profile | null;
+  settings: Settings | null;
+  habits: Habit[];
+  done: Set<string>;          // ключи `${habitId}|${date}` выполненных отметок
+  pending: Op[];              // не отправленные в облако отметки
+  syncing: boolean;
+  online: boolean;
+  summary: Summary | null;
+  flags: Record<string, Flag>;
+  loadedAt: number;
+}
+
+let state: State = {
+  status: 'loading', userId: null, email: null, profile: null, settings: null, habits: [],
+  done: new Set(), pending: [], syncing: false, online: typeof navigator === 'undefined' ? true : navigator.onLine,
+  summary: null, flags: {}, loadedAt: 0,
+};
+const listeners = new Set<() => void>();
+
+function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  listeners.forEach((l) => l());
+}
+export function getState() { return state; }
+export function useStore(): State {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state);
+}
+
+export const key = (habitId: string, date: ISODate) => `${habitId}|${date}`;
+export function isDone(habitId: string, date: ISODate) { return state.done.has(key(habitId, date)); }
+
+export function today(): ISODate {
+  return todayIn(state.settings?.timezone || 'Asia/Bangkok');
+}
+
+export function isAdmin() { return state.profile?.role === 'admin'; }
+export function flagOn(k: string): boolean {
+  const f = state.flags[k];
+  if (!f) return k === 'xp'; // до загрузки флагов показываем базовое
+  return f.enabled && (!f.admin_only || isAdmin());
+}
+
+// ---------------- кеш ----------------
+const cacheKey = (uid: string) => `cache:${uid}`;
+const queueKey = (uid: string) => `queue:${uid}`;
+
+function saveCache() {
+  if (!state.userId) return;
+  try {
+    localStorage.setItem(cacheKey(state.userId), JSON.stringify({
+      profile: state.profile, settings: state.settings, habits: state.habits,
+      done: [...state.done], summary: state.summary, flags: state.flags,
+    }));
+  } catch { /* переполнение — не критично */ }
+}
+function saveQueue() {
+  if (state.userId) localStorage.setItem(queueKey(state.userId), JSON.stringify(state.pending));
+}
+function loadCache(uid: string) {
+  try {
+    const c = JSON.parse(localStorage.getItem(cacheKey(uid)) || 'null');
+    const q = JSON.parse(localStorage.getItem(queueKey(uid)) || '[]') as Op[];
+    if (c) {
+      const done = new Set<string>(c.done);
+      for (const op of q) op.done ? done.add(key(op.habit_id, op.date)) : done.delete(key(op.habit_id, op.date));
+      set({ profile: c.profile, settings: c.settings, habits: c.habits, done, summary: c.summary, flags: c.flags || {}, pending: q });
+      return true;
+    }
+    set({ pending: q });
+  } catch { /* битый кеш */ }
+  return false;
+}
+
+// ---------------- загрузка ----------------
+async function fetchAllDone(uid: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  const page = 1000;
+  for (let from = 0; ; from += page) {
+    const { data, error } = await supabase.from('habit_logs').select('habit_id, date')
+      .eq('user_id', uid).eq('done', true).order('date').range(from, from + page - 1);
+    if (error) throw error;
+    data.forEach((r) => out.add(key(r.habit_id, r.date)));
+    if (data.length < page) break;
+  }
+  return out;
+}
+
+export async function refresh() {
+  const uid = state.userId;
+  if (!uid) return;
+  try {
+    const [p, s, h, d, f] = await Promise.all([
+      supabase.from('profiles').select('*').eq('user_id', uid).single(),
+      supabase.from('settings').select('*').eq('user_id', uid).single(),
+      supabase.from('habits').select('*').eq('user_id', uid).order('sort_order').order('created_at'),
+      fetchAllDone(uid),
+      supabase.from('feature_flags').select('*'),
+    ]);
+    if (p.error) throw p.error;
+    if (s.error) throw s.error;
+    if (h.error) throw h.error;
+    const done = d;
+    for (const op of state.pending) op.done ? done.add(key(op.habit_id, op.date)) : done.delete(key(op.habit_id, op.date));
+    const flags: Record<string, Flag> = {};
+    (f.data || []).forEach((x: Flag) => { flags[x.key] = x; });
+    set({ profile: p.data, settings: s.data, habits: h.data, done, flags, online: true, loadedAt: Date.now() });
+    applyTheme(p.data.theme);
+    saveCache();
+    void refreshSummary();
+    void flush();
+  } catch (e) {
+    if (isNetworkError(e)) set({ online: false });
+    else toast(errText(e));
+  }
+}
+
+let summaryTimer: ReturnType<typeof setTimeout> | undefined;
+export function refreshSummary(delay = 0) {
+  clearTimeout(summaryTimer);
+  summaryTimer = setTimeout(async () => {
+    const { data, error } = await supabase.rpc('my_summary');
+    if (!error && data?.[0]) {
+      set({ summary: data[0] as Summary });
+      saveCache();
+    }
+  }, delay);
+}
+
+// ---------------- отметки ----------------
+export function toggle(habitId: string, date: ISODate) {
+  const k = key(habitId, date);
+  const done = new Set(state.done);
+  const now = !done.has(k);
+  now ? done.add(k) : done.delete(k);
+  const pending = [...state.pending.filter((o) => key(o.habit_id, o.date) !== k), { habit_id: habitId, date, done: now }];
+  set({ done, pending });
+  saveQueue();
+  saveCache();
+  if (navigator.vibrate) navigator.vibrate(8);
+  void flush();
+}
+
+let flushing = false;
+export async function flush() {
+  if (flushing || !state.userId || state.pending.length === 0) return;
+  flushing = true;
+  set({ syncing: true });
+  try {
+    while (state.pending.length) {
+      const op = state.pending[0];
+      const { error } = await supabase.from('habit_logs').upsert(
+        { user_id: state.userId, habit_id: op.habit_id, date: op.date, done: op.done },
+        { onConflict: 'habit_id,date' },
+      );
+      if (error) {
+        if (isNetworkError(error)) { set({ online: false }); break; }
+        toast(errText(error));
+        // отклонено сервером — возвращаем как было
+        const done = new Set(state.done);
+        op.done ? done.delete(key(op.habit_id, op.date)) : done.add(key(op.habit_id, op.date));
+        set({ done });
+      }
+      // убираем только эту операцию (пока шёл запрос, могли добавиться новые)
+      const first = state.pending[0];
+      if (first === op) set({ pending: state.pending.slice(1) });
+      saveQueue();
+      set({ online: true });
+    }
+    saveCache();
+    refreshSummary(400);
+  } catch (e) {
+    if (isNetworkError(e)) set({ online: false });
+  } finally {
+    flushing = false;
+    set({ syncing: false });
+  }
+}
+
+// ---------------- привычки ----------------
+export async function saveHabit(h: Partial<Habit> & { id?: string }): Promise<Habit | null> {
+  const { id, ...patch } = h;
+  delete (patch as Partial<Habit>).user_id;
+  delete (patch as Partial<Habit>).created_at;
+  const q = id
+    ? supabase.from('habits').update(patch).eq('id', id).select().single()
+    : supabase.from('habits').insert({ ...patch, user_id: state.userId }).select().single();
+  const { data, error } = await q;
+  if (error) { toast(errText(error)); return null; }
+  const habits = id ? state.habits.map((x) => (x.id === id ? data : x)) : [...state.habits, data];
+  set({ habits });
+  saveCache();
+  return data as Habit;
+}
+
+export async function reorder(ids: string[]) {
+  const order = new Map(ids.map((id, i) => [id, (i + 1) * 10]));
+  const changed = state.habits.filter((h) => order.has(h.id) && order.get(h.id) !== h.sort_order);
+  const habits = state.habits.map((h) => (order.has(h.id) ? { ...h, sort_order: order.get(h.id)! } : h))
+    .sort((a, b) => a.sort_order - b.sort_order);
+  set({ habits });
+  saveCache();
+  const results = await Promise.all(changed.map((h) =>
+    supabase.from('habits').update({ sort_order: order.get(h.id) }).eq('id', h.id)));
+  const err = results.find((r) => r.error)?.error;
+  if (err) toast(errText(err));
+}
+
+// ---------------- профиль и настройки ----------------
+export async function updateProfile(patch: Partial<Pick<Profile, 'nickname' | 'avatar' | 'theme' | 'show_in_leaderboard'>>) {
+  if (!state.profile) return false;
+  const prev = state.profile;
+  set({ profile: { ...prev, ...patch } });
+  if (patch.theme) applyTheme(patch.theme as Theme);
+  const { error } = await supabase.from('profiles').update(patch).eq('user_id', prev.user_id);
+  if (error) {
+    set({ profile: prev });
+    toast(errText(error));
+    return false;
+  }
+  saveCache();
+  return true;
+}
+
+export async function updateSettings(patch: Partial<Omit<Settings, 'user_id'>>) {
+  if (!state.settings) return false;
+  const prev = state.settings;
+  set({ settings: { ...prev, ...patch } });
+  const { error } = await supabase.from('settings').update(patch).eq('user_id', prev.user_id);
+  if (error) {
+    set({ settings: prev });
+    toast(errText(error));
+    return false;
+  }
+  saveCache();
+  if ('soft_streak' in patch) refreshSummary();
+  return true;
+}
+
+export function setFlags(rows: Flag[]) {
+  const flags: Record<string, Flag> = {};
+  rows.forEach((x) => { flags[x.key] = x; });
+  set({ flags });
+  saveCache();
+}
+
+// ---------------- сессия ----------------
+let flagsChannel: ReturnType<typeof supabase.channel> | null = null;
+
+async function onSession(uid: string | null, email: string | null) {
+  if (uid === state.userId && state.status === 'ready') return;
+  if (!uid) {
+    flagsChannel?.unsubscribe();
+    flagsChannel = null;
+    set({ status: 'signedOut', userId: null, email: null, profile: null, settings: null, habits: [], done: new Set(), pending: [], summary: null });
+    return;
+  }
+  set({ userId: uid, email });
+  const cached = loadCache(uid);
+  if (cached) set({ status: 'ready' });
+  await refresh();
+  if (state.profile) set({ status: 'ready' });
+  else if (!cached) set({ status: 'ready' });
+
+  // флаги функций меняются без деплоя — слушаем их в реальном времени
+  flagsChannel?.unsubscribe();
+  flagsChannel = supabase.channel('flags')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'feature_flags' }, async () => {
+      const { data } = await supabase.from('feature_flags').select('*');
+      if (data) setFlags(data);
+    })
+    .subscribe();
+}
+
+export function initStore() {
+  supabase.auth.getSession().then(({ data }) => {
+    void onSession(data.session?.user.id ?? null, data.session?.user.email ?? null);
+  });
+  supabase.auth.onAuthStateChange((_e, session) => {
+    setTimeout(() => void onSession(session?.user.id ?? null, session?.user.email ?? null), 0);
+  });
+  window.addEventListener('online', () => { set({ online: true }); void flush(); void refresh(); });
+  window.addEventListener('offline', () => set({ online: false }));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.userId) {
+      void flush();
+      // если приложение долго было в фоне — подтянуть изменения с других устройств
+      if (Date.now() - state.loadedAt > 60_000) void refresh();
+    }
+  });
+  setInterval(() => { if (state.pending.length) void flush(); }, 30_000);
+}
+
+export async function signOut() {
+  if (state.pending.length) await flush();
+  if (state.userId) {
+    localStorage.removeItem(cacheKey(state.userId));
+  }
+  await supabase.auth.signOut();
+}

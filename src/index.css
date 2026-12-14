@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme='dark'] {
+  --bg: 11 11 13;          /* #0b0b0d */
+  --surface: 22 22 26;
+  --surface2: 32 32 38;
+  --line: 44 44 52;
+  --ink: 255 255 255;
+  --muted: 160 160 170;
+  --gold: 217 166 64;      /* #d9a640 */
+  --goldink: 230 184 90;   /* золотой текст на тёмном */
+  --on-gold: 26 18 6;
+  --grad-from: #f6d27a;
+  --grad-to: #d29a32;
+  color-scheme: dark;
+}
+[data-theme='light'] {
+  --bg: 250 247 240;       /* #faf7f0 */
+  --surface: 255 255 255;
+  --surface2: 242 237 226;
+  --line: 228 220 204;
+  --ink: 26 23 18;
+  --muted: 104 96 84;      /* контраст на фоне ≥ 5:1 */
+  --gold: 184 128 31;      /* #b8801f */
+  --goldink: 133 89 14;    /* золотой текст на светлом, контраст ≥ 4.5:1 */
+  --on-gold: 26 18 6;
+  --grad-from: #f1c45f;
+  --grad-to: #b8801f;
+  color-scheme: light;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+  overflow-x: hidden;
+}
+button { touch-action: manipulation; }
+input, textarea, select { font-size: 16px; } /* без автозума на iOS */
+
+@layer components {
+  .gold-grad { background-image: linear-gradient(135deg, var(--grad-from), var(--grad-to)); }
+  .card { @apply bg-surface rounded-2xl border border-line/60; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 min-h-[48px] font-semibold transition active:scale-[0.98] disabled:opacity-50; }
+  .btn-gold { @apply btn gold-grad text-onGold; }
+  .btn-ghost { @apply btn bg-surface2 text-ink; }
+  .btn-danger { @apply btn bg-surface2 text-red-400; }
+  .input { @apply w-full rounded-xl bg-surface2 border border-line px-4 min-h-[48px] text-ink placeholder:text-muted outline-none focus:border-gold; }
+  .label { @apply block text-sm text-muted mb-1.5; }
+  .chip { @apply inline-flex items-center rounded-full px-3 min-h-[36px] text-sm font-medium bg-surface2 text-muted border border-transparent; }
+  .chip-on { @apply bg-gold/15 text-goldink border-gold/50; }
+  .pt-safe { padding-top: env(safe-area-inset-top); }
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+  .h1 { @apply text-[28px] leading-tight font-extrabold tracking-tight; }
+  .h2 { @apply text-lg font-bold; }
+}

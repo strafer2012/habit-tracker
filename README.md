@@ -1,0 +1,8 @@
+# Привычки
+
+Трекер привычек для «Формулы Дисциплины»: открыл, отметил, закрыл. Очки, уровни, серии, рейтинг и общий чат.
+
+- Сайт: https://strafer2012.github.io/habit-tracker/
+- Первый запуск: [SETUP.md](SETUP.md)
+- Для разработки (и для Claude Code): [CLAUDE.md](CLAUDE.md)
+- Что сделано: [CHANGELOG.md](CHANGELOG.md) · Идеи: [IDEAS.md](IDEAS.md)

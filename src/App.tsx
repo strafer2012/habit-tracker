@@ -1,0 +1,148 @@
+import { useEffect, type ReactNode } from 'react';
+import { configured } from './lib/supabase';
+import { useStore, flagOn, isAdmin, updateProfile } from './lib/store';
+import { useRoute, navigate, type Route } from './lib/router';
+import { nextTheme, storedTheme } from './lib/theme';
+import { Avatar, ToastHost } from './lib/ui';
+import {
+  IconAuto, IconCalendar, IconChat, IconCloudOff, IconList, IconMoon, IconStats, IconSun, IconToday, IconTrophy,
+} from './lib/icons';
+import { LoginScreen } from './modules/auth/LoginScreen';
+import { TodayScreen } from './modules/today/TodayScreen';
+import { CalendarScreen } from './modules/calendar/CalendarScreen';
+import { StatsScreen } from './modules/stats/StatsScreen';
+import { HabitsScreen } from './modules/habits/HabitsScreen';
+import { LeaderboardScreen } from './modules/leaderboard/LeaderboardScreen';
+import { ChatScreen } from './modules/chat/ChatScreen';
+import { useChatUnread } from './modules/chat/useChatUnread';
+import { SettingsScreen } from './modules/settings/SettingsScreen';
+import { AdminScreen } from './modules/admin/AdminScreen';
+
+export function App() {
+  const s = useStore();
+  if (!configured) return <NotConfigured />;
+  if (s.status === 'loading') return <Splash />;
+  if (s.status === 'signedOut') return <><LoginScreen /><ToastHost /></>;
+  if (!s.profile) return <Splash text="Нет связи с сервером. Подключись к интернету для первого входа." />;
+  return <Shell />;
+}
+
+function Shell() {
+  const { route, param } = useRoute();
+  const s = useStore();
+  const unread = useChatUnread(route === 'chat');
+  const chatOn = flagOn('chat');
+  const ratingOn = flagOn('leaderboard');
+
+  useEffect(() => {
+    if ((route === 'chat' && !chatOn) || (route === 'rating' && !ratingOn) || (route === 'admin' && !isAdmin())) {
+      navigate('today');
+    }
+  }, [route, chatOn, ratingOn]);
+
+  const screens: Record<Route, ReactNode> = {
+    today: <TodayScreen />,
+    calendar: <CalendarScreen param={param} />,
+    stats: <StatsScreen />,
+    habits: <HabitsScreen />,
+    rating: <LeaderboardScreen />,
+    chat: <ChatScreen />,
+    settings: <SettingsScreen />,
+    admin: <AdminScreen />,
+  };
+
+  const tabs: { route: Route; label: string; icon: ReactNode; badge?: number }[] = [
+    { route: 'today', label: 'Сегодня', icon: <IconToday /> },
+    { route: 'calendar', label: 'Календарь', icon: <IconCalendar /> },
+    { route: 'stats', label: 'Статистика', icon: <IconStats /> },
+    { route: 'habits', label: 'Привычки', icon: <IconList /> },
+    ...(ratingOn ? [{ route: 'rating' as Route, label: 'Рейтинг', icon: <IconTrophy /> }] : []),
+    ...(chatOn ? [{ route: 'chat' as Route, label: 'Чат', icon: <IconChat />, badge: unread }] : []),
+  ];
+
+  const theme = s.profile?.theme ?? storedTheme();
+  const ThemeIcon = theme === 'dark' ? IconMoon : theme === 'light' ? IconSun : IconAuto;
+  const themeLabel = theme === 'dark' ? 'Тёмная тема' : theme === 'light' ? 'Светлая тема' : 'Тема как в системе';
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <header className="sticky top-0 z-30 bg-bg/90 backdrop-blur pt-safe">
+        <div className="max-w-xl mx-auto w-full flex items-center justify-between px-4 h-14">
+          <a href="#/today" className="font-extrabold text-lg tracking-tight flex items-center gap-2">
+            <span className="w-7 h-7 rounded-lg gold-grad grid place-items-center text-onGold text-sm">✓</span>
+            Привычки
+          </a>
+          <div className="flex items-center gap-1">
+            {(s.pending.length > 0 || !s.online) && (
+              <span className="flex items-center gap-1 text-xs text-muted px-2" title="Есть изменения, которые ещё не отправлены">
+                <IconCloudOff size={18} />
+                {s.pending.length > 0 ? 'не синхронизировано' : 'офлайн'}
+              </span>
+            )}
+            <button
+              className="w-11 h-11 grid place-items-center rounded-full text-muted hover:text-ink"
+              onClick={() => updateProfile({ theme: nextTheme(theme) })}
+              aria-label={`${themeLabel}. Переключить`}
+              title={themeLabel}
+            >
+              <ThemeIcon />
+            </button>
+            <button className="w-11 h-11 grid place-items-center rounded-full" onClick={() => navigate('settings')} aria-label="Профиль и настройки">
+              <Avatar value={s.profile?.avatar} size={32} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 pb-[88px]">{screens[route]}</main>
+
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur border-t border-line/60 pb-safe">
+        <div className="max-w-xl mx-auto flex">
+          {tabs.map((t) => {
+            const active = route === t.route;
+            return (
+              <a
+                key={t.route}
+                href={`#/${t.route}`}
+                className={`relative flex-1 min-w-0 overflow-hidden flex flex-col items-center justify-center gap-1 h-[64px] text-[10px] min-[380px]:text-[10.5px] font-semibold tracking-tight
+                  ${active ? 'text-goldink' : 'text-muted'}`}
+                aria-current={active ? 'page' : undefined}
+              >
+                {t.icon}
+                <span className="whitespace-nowrap">{t.label}</span>
+                {!!t.badge && (
+                  <span className="absolute top-2 left-1/2 ml-2 min-w-[18px] h-[18px] px-1 rounded-full gold-grad text-onGold text-[11px] font-bold grid place-items-center">
+                    {t.badge > 99 ? '99+' : t.badge}
+                  </span>
+                )}
+              </a>
+            );
+          })}
+        </div>
+      </nav>
+      <ToastHost />
+    </div>
+  );
+}
+
+function Splash({ text }: { text?: string }) {
+  return (
+    <div className="min-h-screen grid place-items-center p-8 text-center">
+      <div>
+        <div className="w-14 h-14 mx-auto rounded-2xl gold-grad grid place-items-center text-onGold text-2xl font-bold mb-4">✓</div>
+        <div className="text-muted">{text ?? 'Загрузка…'}</div>
+      </div>
+    </div>
+  );
+}
+
+function NotConfigured() {
+  return (
+    <div className="min-h-screen grid place-items-center p-8">
+      <div className="card p-6 max-w-md">
+        <div className="h2 mb-2">Сайт ещё не подключён к базе</div>
+        <p className="text-muted">Нужно задать VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY (см. SETUP.md).</p>
+      </div>
+    </div>
+  );
+}

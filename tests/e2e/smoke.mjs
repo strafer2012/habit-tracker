@@ -1,0 +1,221 @@
+// Сквозная проверка интерфейса на чистой локальной базе:
+//   npx supabase db reset && npm run build && npx vite preview --port 4173 &
+//   node tests/e2e/smoke.mjs [папка-для-скриншотов]
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const BASE = process.env.APP_URL || 'http://localhost:4173/habit-tracker/';
+const OUT = process.argv[2] || 'test-results';
+fs.mkdirSync(OUT, { recursive: true });
+const rnd = Math.random().toString(36).slice(2, 6);
+const errors = [];
+
+const browser = await chromium.launch();
+async function ctx(viewport) {
+  const c = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: 'ru-RU', timezoneId: 'Asia/Bangkok' });
+  const p = await c.newPage();
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|WebSocket/.test(m.text())) errors.push(m.text()); });
+  return { c, p };
+}
+async function noHScroll(p, label) {
+  const w = await p.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  assert.ok(w[0] <= w[1], `${label}: горизонтальная прокрутка ${w[0]} > ${w[1]}`);
+}
+const step = (s) => console.log('  •', s);
+
+// ---------- админ ----------
+const A = await ctx({ width: 360, height: 800 });
+await A.p.goto(BASE);
+await A.p.getByRole('button', { name: /Зарегистрироваться/ }).click();
+await A.p.getByLabel('Email').fill(`alex_${rnd}@test.local`);
+await A.p.getByLabel('Пароль').fill('secret-pass-123');
+await A.p.getByLabel(/Ник/).fill('Александр');
+await A.p.getByLabel('Код приглашения').fill('-');
+await A.p.locator('form button.btn-gold').click();
+await A.p.getByText(/из 19/).waitFor({ timeout: 15000 });
+step('первый пользователь зарегистрирован, видит 19 привычек на понедельник');
+assert.ok(await A.p.getByText('14', { exact: false }).first().isVisible());
+await A.p.screenshot({ path: `${OUT}/today-dark-360.png`, fullPage: true });
+await noHScroll(A.p, 'today 360');
+
+// Бокс в понедельник не в основном списке, прогулка — в основном
+const main = await A.p.locator('section').filter({ hasText: 'Тело' }).first().innerText();
+assert.ok(main.includes('Прогулка по набережной'), 'прогулка в Пн показана');
+assert.ok(!main.includes('Бокс'), 'бокс в Пн не в основном списке');
+step('расписание: прогулка в Пн показана, бокс — в «Не сегодня»');
+
+// Тап отмечает и снимает отметку
+const row = A.p.getByRole('button', { name: /Пост в Telegram/ });
+await row.click();
+await A.p.getByText(/^15/).first().waitFor();
+assert.equal(await row.getAttribute('aria-pressed'), 'true');
+await row.click();
+assert.equal(await row.getAttribute('aria-pressed'), 'false');
+await row.click();
+step('тап отмечает и снимает отметку, счётчик обновляется');
+await A.p.waitForTimeout(1500);
+
+// После перезагрузки отметка на месте
+await A.p.reload();
+await A.p.getByText(/из 19/).waitFor();
+assert.equal(await A.p.getByRole('button', { name: /Пост в Telegram/ }).getAttribute('aria-pressed'), 'true');
+step('после перезагрузки сессия и отметки на месте');
+
+// Тема: переключение и сохранение
+await A.p.getByRole('button', { name: /Тёмная тема/ }).click();
+assert.equal(await A.p.evaluate(() => document.documentElement.dataset.theme), 'light');
+await A.p.waitForTimeout(800);
+await A.p.screenshot({ path: `${OUT}/today-light-360.png`, fullPage: true });
+await A.p.reload();
+await A.p.getByText(/из 19/).waitFor();
+assert.equal(await A.p.evaluate(() => document.documentElement.dataset.theme), 'light');
+step('тема переключается и сохраняется после перезагрузки');
+
+// Все экраны на 360 и 390 без горизонтальной прокрутки
+for (const vp of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
+  await A.p.setViewportSize(vp);
+  for (const r of ['today', 'calendar', 'stats', 'habits', 'rating', 'chat', 'settings', 'admin']) {
+    await A.p.goto(`${BASE}#/${r}`);
+    await A.p.waitForTimeout(700);
+    await noHScroll(A.p, `${r} ${vp.width}`);
+    if (vp.width === 390) await A.p.screenshot({ path: `${OUT}/${r}-light-390.png`, fullPage: true });
+  }
+}
+step('все экраны на 360×800 и 390×844 без горизонтальной прокрутки');
+
+// Тёмная тема обратно, скриншоты тёмной
+await A.p.goto(`${BASE}#/settings`);
+await A.p.getByRole('tab', { name: 'Тёмная' }).click();
+await A.p.setViewportSize({ width: 390, height: 844 });
+for (const r of ['calendar', 'stats', 'habits']) {
+  await A.p.goto(`${BASE}#/${r}`);
+  await A.p.waitForTimeout(600);
+  await A.p.screenshot({ path: `${OUT}/${r}-dark-390.png`, fullPage: true });
+}
+
+// Календарь: тап по дню открывает правку
+await A.p.goto(`${BASE}#/calendar`);
+await A.p.getByRole('button', { name: /2026-12-14/ }).click();
+await A.p.getByRole('dialog').getByText(/из 19 выполнено/).waitFor();
+await A.p.screenshot({ path: `${OUT}/calendar-day-390.png` });
+await A.p.keyboard.press('Escape');
+step('календарь: тап по дню открывает правку');
+
+// Привычка: добавить, изменить, архивировать
+await A.p.goto(`${BASE}#/habits`);
+await A.p.getByRole('button', { name: /Добавить/ }).click();
+await A.p.getByLabel('Название').fill('Холодный душ');
+await A.p.getByRole('tab', { name: 'По дням' }).click();
+await A.p.getByRole('button', { name: 'Вт', exact: true }).click();
+await A.p.screenshot({ path: `${OUT}/habit-form-390.png` });
+await A.p.getByRole('dialog').getByRole('button', { name: 'Добавить' }).click();
+await A.p.getByText('Холодный душ').waitFor();
+await A.p.getByText('Холодный душ').click();
+await A.p.getByLabel('Название').fill('Контрастный душ');
+await A.p.getByRole('button', { name: 'Сохранить' }).click();
+await A.p.getByText('Контрастный душ').waitFor();
+A.p.once('dialog', (d) => d.accept());
+await A.p.getByText('Контрастный душ').click();
+await A.p.getByRole('button', { name: /В архив/ }).click();
+await A.p.getByText(/Архив \(1\)/).waitFor();
+step('привычка добавлена, изменена и архивирована');
+
+// Приглашение
+await A.p.goto(`${BASE}#/admin`);
+await A.p.getByRole('button', { name: 'Создать код' }).click();
+await A.p.locator('div.font-mono').first().waitFor();
+const code = (await A.p.locator('div.font-mono').first().innerText()).trim();
+assert.match(code, /^[A-Z0-9]{8}$/);
+step(`админ создал код приглашения ${code}`);
+
+// ---------- участник ----------
+const B = await ctx({ width: 390, height: 844 });
+await B.p.goto(`${BASE}?invite=${code}`);
+await B.p.getByLabel('Email').fill(`bob_${rnd}@test.local`);
+await B.p.getByLabel('Пароль').fill('secret-pass-123');
+await B.p.getByLabel(/Ник/).fill('Боб');
+await B.p.locator('form button.btn-gold').click();
+await B.p.getByText('Добавь первую привычку').waitFor({ timeout: 15000 });
+await B.p.screenshot({ path: `${OUT}/new-member-390.png`, fullPage: true });
+await B.p.getByRole('button', { name: 'Приседания' }).click();
+await B.p.getByRole('button', { name: 'Чтение' }).click();
+await B.p.getByRole('button', { name: /Добавить выбранные/ }).click();
+await B.p.getByText(/из 2/).waitFor();
+await B.p.getByRole('button', { name: /Приседания/ }).click();
+await B.p.getByRole('button', { name: /Чтение/ }).click();
+await B.p.getByText(/Всё на сегодня сделано/).waitFor();
+await B.p.waitForTimeout(1500);
+await B.p.reload();
+await B.p.getByText(/\+50/).waitFor({ timeout: 10000 }); // 2×10 + 30 идеальный день
+await B.p.screenshot({ path: `${OUT}/member-done-390.png`, fullPage: true });
+step('участник по приглашению: шаблоны, всё отмечено, +50 XP (2×10 + 30 за идеальный день)');
+
+// Участник не видит чужих привычек
+const bHabits = await B.p.evaluate(() => document.body.innerText.includes('Йога'));
+assert.equal(bHabits, false);
+
+// ---------- чат в реальном времени ----------
+await A.p.goto(`${BASE}#/chat`);
+await B.p.goto(`${BASE}#/chat`);
+await A.p.waitForTimeout(2500);
+await B.p.getByPlaceholder('Сообщение').fill('Всем привет! Сегодня всё сделал 💪');
+await B.p.getByRole('button', { name: 'Отправить' }).click();
+await A.p.getByText('Всем привет! Сегодня всё сделал').waitFor({ timeout: 15000 });
+step('сообщение пришло другому участнику без перезагрузки');
+await A.p.getByText('Всем привет! Сегодня всё сделал').click();
+await A.p.getByRole('dialog').getByRole('button', { name: '🔥' }).click();
+await B.p.getByRole('button', { name: /🔥 1/ }).waitFor({ timeout: 10000 });
+step('реакция пришла в реальном времени');
+await A.p.getByText('Всем привет! Сегодня всё сделал').click();
+await A.p.getByRole('dialog').getByRole('button', { name: 'Ответить' }).click();
+await A.p.getByPlaceholder('Сообщение').fill('Красавчик!');
+await A.p.getByRole('button', { name: 'Отправить' }).click();
+await B.p.getByText('Красавчик!').waitFor({ timeout: 10000 });
+await B.p.screenshot({ path: `${OUT}/chat-390.png` });
+A.p.once('dialog', (d) => d.accept());
+await A.p.getByText('Всем привет! Сегодня всё сделал').first().click();
+await A.p.getByRole('dialog').getByRole('button', { name: /Удалить \(админ\)/ }).click();
+await B.p.getByText('Сообщение удалено').first().waitFor({ timeout: 10000 });
+step('ответ с цитатой и удаление чужого сообщения админом');
+
+// ---------- рейтинг ----------
+await B.p.goto(`${BASE}#/rating`);
+await B.p.getByText('Александр').waitFor();
+await B.p.getByText(/Боб · ты/).waitFor();
+await B.p.screenshot({ path: `${OUT}/rating-390.png`, fullPage: true });
+await A.p.goto(`${BASE}#/rating`);
+await A.p.waitForTimeout(1500);
+assert.equal(await A.p.getByText('Боб').count(), 0, 'Боб не включил участие — не виден');
+step('рейтинг: участник без согласия не виден другим, себя видит');
+
+// ---------- офлайн ----------
+await B.p.goto(`${BASE}#/today`);
+await B.p.getByText(/из 2/).waitFor();
+await B.c.setOffline(true);
+await B.p.getByRole('button', { name: /Чтение/ }).click();
+await B.p.getByText('не синхронизировано').waitFor();
+await B.p.reload().catch(() => {});
+await B.p.getByText(/из 2/).waitFor({ timeout: 10000 });
+step('без сети: приложение открывается из кеша, отметка в очереди');
+await B.c.setOffline(false);
+await B.p.evaluate(() => window.dispatchEvent(new Event('online')));
+await B.p.getByText('не синхронизировано').waitFor({ state: 'detached', timeout: 15000 });
+step('после появления сети очередь отправлена');
+
+// ---------- выключение функции флагом ----------
+await A.p.goto(`${BASE}#/admin`);
+await A.p.getByRole('switch', { name: /Общий чат/ }).click();
+await B.p.getByRole('link', { name: /Чат/ }).waitFor({ state: 'detached', timeout: 15000 });
+step('выключение чата флагом убрало вкладку у участника без перезагрузки');
+await A.p.getByRole('switch', { name: /Общий чат/ }).click();
+await B.p.getByRole('link', { name: /Чат/ }).waitFor({ timeout: 15000 });
+
+await browser.close();
+if (errors.length) {
+  console.log('Ошибки в консоли браузера:\n' + [...new Set(errors)].join('\n'));
+  process.exit(1);
+}
+console.log('E2E: всё прошло');

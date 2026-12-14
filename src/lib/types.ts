@@ -1,0 +1,61 @@
+import type { ISODate } from './dates';
+
+export type ScheduleType = 'daily' | 'weekdays' | 'times_per_week';
+
+export interface Habit {
+  id: string;
+  user_id: string;
+  title: string;
+  category: string;
+  schedule_type: ScheduleType;
+  weekdays: number[];
+  times_per_week: number | null;
+  start_date: ISODate;
+  archived_at: ISODate | null;
+  sort_order: number;
+  note: string | null;
+  pause_from: ISODate | null;
+  pause_to: ISODate | null;
+  is_public: boolean;
+  created_at?: string;
+}
+
+export interface HabitLog {
+  habit_id: string;
+  date: ISODate;
+  done: boolean;
+  note?: string | null;
+}
+
+export type Theme = 'dark' | 'light' | 'auto';
+
+export interface Profile {
+  user_id: string;
+  nickname: string;
+  avatar: string | null;
+  role: 'admin' | 'member';
+  theme: Theme;
+  show_in_leaderboard: boolean;
+  xp_total: number;
+  level: number;
+  blocked: boolean;
+}
+
+export interface Settings {
+  user_id: string;
+  timezone: string;
+  soft_streak: boolean;
+  auto_posts: boolean;
+  chat_read_at: string;
+}
+
+export interface Summary {
+  xp_total: number;
+  level: number;
+  level_floor: number;
+  level_next: number;
+  xp_today: number;
+  win_current: number;
+  win_best: number;
+  perfect_days: number;
+}

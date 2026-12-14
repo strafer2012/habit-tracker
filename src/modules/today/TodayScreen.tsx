@@ -1,0 +1,177 @@
+import { useMemo, useState } from 'react';
+import { useStore, toggle, today as getToday, key } from '../../lib/store';
+import { addDays, diffDays, humanDate, weekdayName, type ISODate } from '../../lib/dates';
+import { isActiveOn, isPaused, isScheduled } from '../../lib/schedule';
+import { habitStreak, weekCount } from '../../lib/streaks';
+import { IconCheck, IconDown, IconFlame, IconLeft, IconRight } from '../../lib/icons';
+import { ProgressBar } from '../../lib/ui';
+import type { Habit } from '../../lib/types';
+import { SummaryCard } from '../xp/SummaryCard';
+import { StarterTemplates } from '../habits/StarterTemplates';
+import { groupByCategory } from '../habits/categories';
+
+const MAX_BACK = 2; // доотметка вчера и позавчера; старые дни — через календарь
+
+export function TodayScreen() {
+  const s = useStore();
+  const today = getToday();
+  const [date, setDate] = useState<ISODate>(today);
+  const day = date > today ? today : date;
+  const back = diffDays(today, day);
+  const soft = !!s.settings?.soft_streak;
+  const doneFn = (id: string) => (d: ISODate) => s.done.has(key(id, d));
+
+  const active = useMemo(() => s.habits.filter((h) => isActiveOn(h, day)), [s.habits, day]);
+  const planned = active.filter((h) => isScheduled(h, day));
+  const weekly = active.filter((h) => h.schedule_type === 'times_per_week' && !isPaused(h, day));
+  const notToday = active.filter((h) => !planned.includes(h) && !weekly.includes(h));
+  const doneCount = planned.filter((h) => s.done.has(key(h.id, day))).length;
+
+  const streaks = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const h of s.habits) {
+      if (h.archived_at) continue;
+      m.set(h.id, habitStreak(h, doneFn(h.id), today, soft).current);
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.habits, s.done, today, soft]);
+
+  const title = back === 0 ? 'Сегодня' : back === 1 ? 'Вчера' : 'Позавчера';
+  const allDone = planned.length > 0 && doneCount === planned.length;
+
+  if (s.habits.filter((h) => !h.archived_at).length === 0) {
+    return (
+      <div className="px-4 pt-2 pb-6 max-w-xl mx-auto">
+        <h1 className="h1 mb-1">Сегодня</h1>
+        <div className="text-muted mb-6">{humanDate(today)}, {weekdayName(today)}</div>
+        <StarterTemplates />
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-4 pt-2 pb-6 max-w-xl mx-auto">
+      <div className="flex items-center justify-between gap-2 mb-4">
+        <button
+          className="w-12 h-12 grid place-items-center rounded-full bg-surface2 disabled:opacity-30"
+          onClick={() => setDate(addDays(day, -1))}
+          disabled={back >= MAX_BACK}
+          aria-label="Предыдущий день"
+        ><IconLeft /></button>
+        <div className="text-center min-w-0">
+          <h1 className="h1">{title}</h1>
+          <div className="text-muted">{humanDate(day)}, {weekdayName(day)}</div>
+        </div>
+        <button
+          className="w-12 h-12 grid place-items-center rounded-full bg-surface2 disabled:opacity-30"
+          onClick={() => setDate(addDays(day, 1))}
+          disabled={back === 0}
+          aria-label="Следующий день"
+        ><IconRight /></button>
+      </div>
+
+      <div className="card p-4 mb-4">
+        <div className="flex items-baseline justify-between mb-3">
+          <div className="text-2xl font-extrabold tabular-nums">
+            {doneCount} <span className="text-muted font-semibold text-lg">из {planned.length}</span>
+          </div>
+          <div className="text-muted text-sm">
+            {planned.length ? Math.round((doneCount / planned.length) * 100) : 0}%
+          </div>
+        </div>
+        <ProgressBar value={doneCount} max={planned.length} />
+        {allDone && (
+          <div className="mt-3 text-goldink font-semibold">Всё на {back === 0 ? 'сегодня' : 'этот день'} сделано</div>
+        )}
+        {back > 0 && <div className="mt-3 text-sm text-muted">Доотметка задним числом: очки даются за последние 2 дня, без бонуса идеального дня.</div>}
+      </div>
+
+      {back === 0 && <SummaryCard />}
+
+      {groupByCategory(planned).map(([cat, list]) => (
+        <Group key={cat} id={cat} title={cat} count={`${list.filter((h) => s.done.has(key(h.id, day))).length}/${list.length}`}>
+          {list.map((h) => (
+            <HabitRow key={h.id} habit={h} done={s.done.has(key(h.id, day))} streak={streaks.get(h.id) ?? 0}
+              onTap={() => toggle(h.id, day)} />
+          ))}
+        </Group>
+      ))}
+
+      {weekly.length > 0 && (
+        <Group id="__weekly" title="На этой неделе">
+          {weekly.map((h) => {
+            const c = weekCount(h, doneFn(h.id), day);
+            return (
+              <HabitRow key={h.id} habit={h} done={s.done.has(key(h.id, day))} streak={streaks.get(h.id) ?? 0} streakUnit="нед"
+                extra={`${c} из ${h.times_per_week} за неделю`} onTap={() => toggle(h.id, day)} />
+            );
+          })}
+        </Group>
+      )}
+
+      {notToday.length > 0 && (
+        <Group id="__not_today" title="Не сегодня" defaultCollapsed muted>
+          {notToday.map((h) => (
+            <HabitRow key={h.id} habit={h} done={s.done.has(key(h.id, day))} streak={streaks.get(h.id) ?? 0}
+              extra={isPaused(h, day) ? 'пауза' : 'не по расписанию'} onTap={() => toggle(h.id, day)} quiet />
+          ))}
+        </Group>
+      )}
+    </div>
+  );
+}
+
+function Group({ id, title, count, children, defaultCollapsed = false, muted = false }: {
+  id: string; title: string; count?: string; children: React.ReactNode; defaultCollapsed?: boolean; muted?: boolean;
+}) {
+  const storageKey = `collapsed:${id}`;
+  const [collapsed, setCollapsed] = useState(() => {
+    const v = localStorage.getItem(storageKey);
+    return v === null ? defaultCollapsed : v === '1';
+  });
+  const flip = () => {
+    localStorage.setItem(storageKey, collapsed ? '0' : '1');
+    setCollapsed(!collapsed);
+  };
+  return (
+    <section className="mb-4">
+      <button onClick={flip} className="w-full flex items-center justify-between min-h-[44px] px-1" aria-expanded={!collapsed}>
+        <span className={`font-bold ${muted ? 'text-muted' : ''}`}>{title}</span>
+        <span className="flex items-center gap-2 text-muted text-sm">
+          {count}
+          <IconDown size={20} className={`transition ${collapsed ? '-rotate-90' : ''}`} />
+        </span>
+      </button>
+      {!collapsed && <div className="flex flex-col gap-2 mt-1">{children}</div>}
+    </section>
+  );
+}
+
+function HabitRow({ habit, done, streak, onTap, extra, quiet, streakUnit }: {
+  habit: Habit; done: boolean; streak: number; onTap: () => void; extra?: string; quiet?: boolean; streakUnit?: string;
+}) {
+  return (
+    <button
+      onClick={onTap}
+      aria-pressed={done}
+      className={`w-full min-h-[60px] flex items-center gap-3 px-4 py-2.5 rounded-2xl text-left transition active:scale-[0.99] border
+        ${done ? 'bg-gold/10 border-gold/40' : 'bg-surface border-line/60'} ${quiet && !done ? 'opacity-70' : ''}`}
+    >
+      <span className={`shrink-0 w-8 h-8 rounded-full grid place-items-center transition
+        ${done ? 'gold-grad text-onGold' : 'border-2 border-line'}`}>
+        {done && <IconCheck size={20} strokeWidth={3} />}
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className={`block font-semibold leading-snug break-words ${done ? '' : ''}`}>{habit.title}</span>
+        {extra && <span className="block text-xs text-muted mt-0.5">{extra}</span>}
+      </span>
+      {streak > 0 && (
+        <span className="shrink-0 flex items-center gap-0.5 text-sm font-bold text-goldink tabular-nums" title="Серия подряд">
+          <IconFlame size={16} />
+          {streak}{streakUnit ? <span className="text-xs font-medium ml-0.5">{streakUnit}</span> : null}
+        </span>
+      )}
+    </button>
+  );
+}

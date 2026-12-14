@@ -1,0 +1,304 @@
+// Интеграционные тесты базы (RLS, приглашения, очки, рейтинг, чат, флаги).
+// Запускаются против локальной Supabase на чистой базе:
+//   npx supabase start … && npx supabase db reset && npm run test:db
+// URL/ключ берутся из `supabase status -o env`, либо из SUPABASE_URL / SUPABASE_ANON_KEY.
+import { createClient } from '@supabase/supabase-js';
+import { execSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+function env() {
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
+    return { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_ANON_KEY };
+  }
+  const out = execSync('npx supabase status -o env', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const get = (k) => out.match(new RegExp(`^${k}="?([^"\\n]+)"?`, 'm'))?.[1];
+  return { url: get('API_URL'), key: get('ANON_KEY') };
+}
+const { url, key } = env();
+const mk = () => createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+let passed = 0;
+const failures = [];
+async function test(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    failures.push(name);
+    console.log(`  ✗ ${name}\n      ${e?.message ?? e}`);
+  }
+}
+const ok = (r, msg = '') => { if (r.error) throw new Error(`${msg} ${r.error.message}`); return r.data; };
+const bad = (r, msg) => { assert.ok(r.error || (Array.isArray(r.data) && r.data.length === 0), msg); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rnd = Math.random().toString(36).slice(2, 7);
+const tz = 'Asia/Bangkok';
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+async function signUp(email, meta) {
+  const c = mk();
+  const r = await c.auth.signUp({ email, password: 'secret-pass-123', options: { data: { timezone: tz, ...meta } } });
+  return { c, r };
+}
+async function xp(c) {
+  const p = ok(await c.from('profiles').select('xp_total, level').single());
+  return p.xp_total;
+}
+
+const A = mk(); // админ (первый пользователь)
+let B, C, aId, bId, bHabit;
+
+console.log('Регистрация и приглашения');
+await test('первый пользователь регистрируется без кода и становится админом', async () => {
+  const { c, r } = await signUp(`admin_${rnd}@test.local`, { nickname: `Alex${rnd}` });
+  ok(r);
+  Object.assign(A, c);
+  aId = r.data.user.id;
+  const p = ok(await A.from('profiles').select('*').single());
+  assert.equal(p.role, 'admin');
+  assert.equal(p.show_in_leaderboard, true);
+});
+await test('админу загружен личный набор: 20 привычек, отметки на 14.12', async () => {
+  const h = ok(await A.from('habits').select('id, title, schedule_type, weekdays'));
+  assert.equal(h.length, 20);
+  const box = h.find((x) => x.title === 'Бокс');
+  assert.deepEqual(box.weekdays, [6]);
+  const logs = ok(await A.from('habit_logs').select('date').eq('done', true));
+  assert.equal(logs.length, 14);
+});
+await test('регистрация без кода невозможна', async () => {
+  const { r } = await signUp(`nocode_${rnd}@test.local`, { nickname: `No${rnd}` });
+  assert.ok(r.error, 'ожидали ошибку');
+});
+let code;
+await test('админ создаёт одноразовый код, участник регистрируется', async () => {
+  code = ok(await A.rpc('admin_create_invite', { uses: 1, days_valid: 7 }));
+  assert.equal(ok(await mk().rpc('check_invite', { code })), true);
+  const { c, r } = await signUp(`b_${rnd}@test.local`, { nickname: `Bob${rnd}`, invite_code: code });
+  ok(r, 'signup B');
+  B = c;
+  bId = r.data.user.id;
+  const p = ok(await B.from('profiles').select('*').single());
+  assert.equal(p.role, 'member');
+  assert.equal(p.show_in_leaderboard, false);
+  assert.equal(ok(await B.from('habits').select('id')).length, 0, 'новому участнику пустой список');
+});
+await test('код одноразовый: второй раз не срабатывает', async () => {
+  const { r } = await signUp(`c_${rnd}@test.local`, { nickname: `Cat${rnd}`, invite_code: code });
+  assert.ok(r.error);
+  assert.equal(ok(await mk().rpc('check_invite', { code })), false);
+});
+await test('третий участник по многоразовому коду', async () => {
+  const c2 = ok(await A.rpc('admin_create_invite', { uses: 5, days_valid: 0 }));
+  const { c, r } = await signUp(`c_${rnd}@test.local`, { nickname: `Cat${rnd}`, invite_code: c2.toLowerCase() });
+  ok(r);
+  C = c;
+});
+await test('участник не может создавать приглашения и стать админом', async () => {
+  bad(await B.rpc('admin_create_invite', { uses: 1 }), 'rpc должен упасть');
+  bad(await B.from('invites').insert({ code: 'HACK' + rnd, max_uses: 9 }), 'insert invites');
+  const r = await B.from('profiles').update({ role: 'admin' }).eq('user_id', bId);
+  assert.ok(r.error, 'role нельзя менять');
+});
+
+console.log('RLS: изоляция данных');
+await test('B создаёт привычку и отмечает сегодня', async () => {
+  const h = ok(await B.from('habits').insert({ title: 'Приседания', category: 'Тело', start_date: addDays(today, -10) }).select().single());
+  bHabit = h.id;
+  ok(await B.from('habit_logs').upsert({ habit_id: bHabit, date: today, done: true }, { onConflict: 'habit_id,date' }));
+});
+await test('A не видит привычки и отметки B', async () => {
+  const h = ok(await A.from('habits').select('id').eq('user_id', bId));
+  assert.equal(h.length, 0);
+  const l = ok(await A.from('habit_logs').select('id').eq('habit_id', bHabit));
+  assert.equal(l.length, 0);
+  const x = ok(await A.from('xp_events').select('id').eq('user_id', bId));
+  assert.equal(x.length, 0);
+});
+await test('C не может отметить или изменить привычку B', async () => {
+  bad(await C.from('habit_logs').insert({ habit_id: bHabit, date: today, done: true }), 'insert');
+  const u = ok(await C.from('habits').update({ title: 'взлом' }).eq('id', bHabit).select());
+  assert.equal(u.length, 0);
+  bad(await C.from('habit_logs').insert({ habit_id: bHabit, user_id: bId, date: today, done: true }), 'insert as B');
+});
+await test('аноним ничего не читает', async () => {
+  const anon = mk();
+  for (const t of ['habits', 'habit_logs', 'profiles', 'settings', 'xp_events', 'chat_messages', 'invites']) {
+    const r = await anon.from(t).select('*').limit(1);
+    assert.ok(r.error || r.data.length === 0, t);
+  }
+});
+await test('привычки не удаляются физически', async () => {
+  const r = await B.from('habits').delete().eq('id', bHabit);
+  const still = ok(await B.from('habits').select('id').eq('id', bHabit));
+  assert.ok(r.error || still.length === 1);
+});
+
+console.log('Очки');
+await test('за отметку +10 и бонус идеального дня +30', async () => {
+  assert.equal(await xp(B), 40);
+});
+await test('повторная отметка не начисляет повторно', async () => {
+  ok(await B.from('habit_logs').upsert({ habit_id: bHabit, date: today, done: true }, { onConflict: 'habit_id,date' }));
+  assert.equal(await xp(B), 40);
+});
+await test('снятие отметки откатывает очки, повторная — возвращает', async () => {
+  ok(await B.from('habit_logs').upsert({ habit_id: bHabit, date: today, done: false }, { onConflict: 'habit_id,date' }));
+  assert.equal(await xp(B), 0);
+  ok(await B.from('habit_logs').upsert({ habit_id: bHabit, date: today, done: true }, { onConflict: 'habit_id,date' }));
+  assert.equal(await xp(B), 40);
+});
+await test('накрутка напрямую невозможна', async () => {
+  bad(await B.from('xp_events').insert({ user_id: bId, date: today, kind: 'habit', points: 9999 }), 'insert xp');
+  const r = await B.from('profiles').update({ xp_total: 99999 }).eq('user_id', bId);
+  assert.ok(r.error, 'xp_total нельзя менять');
+  bad(await B.rpc('xp_recompute', { uid: bId, d: today, hid: bHabit }), 'rpc');
+  assert.equal(await xp(B), 40);
+});
+await test('отметка за позавчера: +10 без бонуса идеального дня', async () => {
+  ok(await B.from('habit_logs').insert({ habit_id: bHabit, date: addDays(today, -2), done: true }));
+  assert.equal(await xp(B), 50);
+});
+await test('отметка старше 2 дней очков не даёт', async () => {
+  ok(await B.from('habit_logs').insert({ habit_id: bHabit, date: addDays(today, -3), done: true }));
+  assert.equal(await xp(B), 50);
+});
+await test('будущие дни отмечать нельзя', async () => {
+  bad(await B.from('habit_logs').insert({ habit_id: bHabit, date: addDays(today, 1), done: true }), 'future');
+});
+await test('рубеж серии 7 дней: +50 и значок', async () => {
+  // дни -6..-4 старые (без очков), -1 даёт +10 и закрывает серию 7 → +50
+  for (const n of [6, 5, 4]) ok(await B.from('habit_logs').insert({ habit_id: bHabit, date: addDays(today, -n), done: true }));
+  assert.equal(await xp(B), 50);
+  ok(await B.from('habit_logs').insert({ habit_id: bHabit, date: addDays(today, -1), done: true }));
+  // вчера +10; серия до сегодня = 7 → рубеж +50; 7 идеальных дней → значок «Идеальная неделя» +100
+  assert.equal(await xp(B), 210);
+  const badges = ok(await B.from('user_badges').select('badge'));
+  assert.ok(badges.some((b) => b.badge === 'streak_7'));
+  assert.ok(badges.some((b) => b.badge === 'first_check'));
+  assert.ok(badges.some((b) => b.badge === 'perfect_week'));
+});
+await test('my_summary отдаёт уровень и серию идеальных дней', async () => {
+  const s = ok(await B.rpc('my_summary'))[0];
+  assert.equal(s.xp_total, 210);
+  assert.equal(s.level, 2);
+  assert.equal(s.level_next, 300);
+  assert.equal(s.win_current, 7);
+});
+
+console.log('Рейтинг');
+await test('рейтинг показывает только участвующих (и себя)', async () => {
+  const la = ok(await A.rpc('leaderboard', { period: 'all', metric: 'xp' }));
+  assert.ok(la.some((r) => r.user_id === aId && r.is_me));
+  assert.ok(!la.some((r) => r.user_id === bId), 'B не включил участие');
+  const lb = ok(await B.rpc('leaderboard', { period: 'week', metric: 'xp' }));
+  assert.ok(lb.some((r) => r.user_id === bId && r.is_me));
+  assert.ok(lb.some((r) => r.user_id === aId));
+  assert.deepEqual(Object.keys(lb[0]).sort(), ['avatar', 'is_me', 'level', 'nickname', 'rank', 'user_id', 'value']);
+});
+await test('после включения участия B виден всем', async () => {
+  ok(await B.from('profiles').update({ show_in_leaderboard: true }).eq('user_id', bId));
+  const la = ok(await A.rpc('leaderboard', { period: 'all', metric: 'current' }));
+  const b = la.find((r) => r.user_id === bId);
+  assert.ok(b);
+  assert.equal(b.value, 7);
+});
+await test('названия привычек скрыты, пока привычка не публичная', async () => {
+  assert.equal(ok(await A.rpc('public_habits', { uid: bId })).length, 0);
+  ok(await B.from('habits').update({ is_public: true }).eq('id', bHabit));
+  const ph = ok(await A.rpc('public_habits', { uid: bId }));
+  assert.equal(ph[0].title, 'Приседания');
+});
+
+console.log('Чат');
+let msgId;
+await test('сообщение приходит другим участникам в реальном времени', async () => {
+  // Realtime после `db reset` поднимается несколько секунд — до 3 попыток
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try { await realtimeOnce(attempt); return; } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+});
+async function realtimeOnce(attempt) {
+  await B.realtime.setAuth((await B.auth.getSession()).data.session.access_token);
+  const m = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('realtime timeout')), 20000);
+    const ch = B.channel(`t-${rnd}-${attempt}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (p) => {
+        clearTimeout(timer); ch.unsubscribe(); resolve(p.new);
+      })
+      .subscribe(async (status, err) => {
+        if (process.env.DEBUG_RT) console.log('      realtime:', status, err?.message ?? '');
+        if (status === 'SUBSCRIBED') {
+          await sleep(1500);
+          ok(await A.from('chat_messages').insert({ text: 'Привет всем!' }));
+        }
+      });
+  });
+  assert.equal(m.text, 'Привет всем!');
+}
+await test('реакции ставятся один раз и снимаются', async () => {
+  const m = ok(await B.from('chat_messages').insert({ text: 'Сегодня 7 дней!' }).select().single());
+  msgId = m.id;
+  ok(await A.from('chat_reactions').insert({ message_id: msgId, emoji: '🔥' }));
+  bad(await A.from('chat_reactions').insert({ message_id: msgId, emoji: '🔥' }), 'дубль');
+  ok(await C.from('chat_reactions').insert({ message_id: msgId, emoji: '🔥' }));
+  assert.equal(ok(await B.from('chat_reactions').select('*').eq('message_id', msgId)).length, 2);
+  ok(await A.from('chat_reactions').delete().eq('message_id', msgId).eq('emoji', '🔥'));
+  assert.equal(ok(await B.from('chat_reactions').select('*').eq('message_id', msgId)).length, 1);
+  bad(await A.from('chat_reactions').insert({ message_id: msgId, emoji: '💩' }), 'чужой эмодзи');
+});
+await test('нельзя править чужие сообщения, свои — можно', async () => {
+  const u = await C.from('chat_messages').update({ text: 'взлом' }).eq('id', msgId).select();
+  assert.ok(u.error || u.data.length === 0);
+  const e = ok(await B.from('chat_messages').update({ text: 'Сегодня 7 дней подряд!' }).eq('id', msgId).select().single());
+  assert.ok(e.edited_at);
+});
+await test('админ удаляет чужое сообщение', async () => {
+  const d = ok(await A.from('chat_messages').update({ deleted_at: new Date().toISOString() }).eq('id', msgId).select().single());
+  assert.ok(d.deleted_at);
+});
+await test('длина до 1000 символов и лимит частоты', async () => {
+  bad(await C.from('chat_messages').insert({ text: 'x'.repeat(1001) }), 'длина');
+  let err = null;
+  for (let i = 0; i < 6; i++) {
+    const r = await C.from('chat_messages').insert({ text: `спам ${i}` });
+    if (r.error) { err = r.error; break; }
+  }
+  assert.ok(err, 'ожидали срабатывание лимита');
+});
+await test('нельзя писать от имени системы или другого человека', async () => {
+  bad(await C.from('chat_messages').insert({ text: 'fake', kind: 'system' }), 'system');
+  bad(await C.from('chat_messages').insert({ text: 'fake', user_id: aId }), 'impersonate');
+});
+await test('заблокированный участник не пишет в чат', async () => {
+  ok(await A.rpc('admin_set_blocked', { uid: bId, value: true }));
+  bad(await B.from('chat_messages').insert({ text: 'я тут' }), 'blocked');
+  ok(await A.rpc('admin_set_blocked', { uid: bId, value: false }));
+});
+
+console.log('Флаги функций');
+await test('выключение чата флагом работает без деплоя', async () => {
+  ok(await A.from('feature_flags').update({ enabled: false }).eq('key', 'chat'));
+  assert.equal(ok(await B.from('chat_messages').select('id')).length, 0);
+  bad(await B.from('chat_messages').insert({ text: 'тест' }), 'insert при выключенном чате');
+  ok(await A.from('feature_flags').update({ enabled: true }).eq('key', 'chat'));
+  assert.ok(ok(await B.from('chat_messages').select('id')).length > 0);
+});
+await test('участник не может менять флаги', async () => {
+  const r = ok(await B.from('feature_flags').update({ enabled: false }).eq('key', 'chat').select());
+  assert.equal(r.length, 0);
+});
+await test('флаг только для админа скрывает рейтинг от участников', async () => {
+  ok(await A.from('feature_flags').update({ admin_only: true }).eq('key', 'leaderboard'));
+  assert.equal(ok(await B.rpc('leaderboard', { period: 'all', metric: 'xp' })).length, 0);
+  assert.ok(ok(await A.rpc('leaderboard', { period: 'all', metric: 'xp' })).length > 0);
+  ok(await A.from('feature_flags').update({ admin_only: false }).eq('key', 'leaderboard'));
+});
+
+console.log(`\n${passed} пройдено, ${failures.length} упало`);
+if (failures.length) process.exit(1);
+process.exit(0);

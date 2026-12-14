@@ -1,0 +1,290 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { supabase, errText } from '../../lib/supabase';
+import { useStore, isAdmin } from '../../lib/store';
+import { Avatar, Sheet, toast } from '../../lib/ui';
+import { IconClose, IconEdit, IconReply, IconSend, IconTrash } from '../../lib/icons';
+
+export const EMOJIS = ['🔥', '💪', '👏', '❤️', '😂'] as const;
+const PAGE = 100;
+
+interface Msg {
+  id: number; user_id: string; kind: 'user' | 'system'; text: string; reply_to: number | null;
+  created_at: string; edited_at: string | null; deleted_at: string | null;
+}
+interface Reaction { message_id: number; user_id: string; emoji: string }
+interface PubProfile { user_id: string; nickname: string; avatar: string | null }
+
+export function ChatScreen() {
+  const s = useStore();
+  const me = s.userId!;
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [reactions, setReactions] = useState<Reaction[]>([]);
+  const [people, setPeople] = useState<Map<string, PubProfile>>(new Map());
+  const [loading, setLoading] = useState(true);
+  const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<Msg | null>(null);
+  const [editing, setEditing] = useState<Msg | null>(null);
+  const [menu, setMenu] = useState<Msg | null>(null);
+  const [who, setWho] = useState<{ msg: number; emoji: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const blocked = !!s.profile?.blocked;
+
+  const loadPeople = useCallback(async () => {
+    const { data } = await supabase.from('public_profiles').select('user_id, nickname, avatar');
+    if (data) setPeople(new Map(data.map((p) => [p.user_id, p])));
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [m] = await Promise.all([
+        supabase.from('chat_messages').select('*').order('created_at', { ascending: false }).limit(PAGE),
+        loadPeople(),
+      ]);
+      if (!alive) return;
+      if (m.error) { toast(errText(m.error)); setLoading(false); return; }
+      const list = (m.data as Msg[]).reverse();
+      setMsgs(list);
+      if (list.length) {
+        const r = await supabase.from('chat_reactions').select('message_id, user_id, emoji').gte('message_id', list[0].id);
+        if (alive && r.data) setReactions(r.data);
+      }
+      setLoading(false);
+    })();
+
+    const ch = supabase.channel('chat')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages' }, (p) => {
+        if (p.eventType === 'INSERT') {
+          const m = p.new as Msg;
+          setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+          setPeople((prev) => { if (!prev.has(m.user_id)) void loadPeople(); return prev; });
+        } else if (p.eventType === 'UPDATE') {
+          const m = p.new as Msg;
+          setMsgs((prev) => prev.map((x) => (x.id === m.id ? m : x)));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_reactions' }, (p) => {
+        if (p.eventType === 'INSERT') {
+          const r = p.new as Reaction;
+          setReactions((prev) => prev.some((x) => same(x, r)) ? prev : [...prev, r]);
+        } else if (p.eventType === 'DELETE') {
+          const r = p.old as Reaction;
+          setReactions((prev) => prev.filter((x) => !same(x, r)));
+        }
+      })
+      .subscribe();
+    return () => { alive = false; void ch.unsubscribe(); };
+  }, [loadPeople]);
+
+  // автопрокрутка вниз, если пользователь и так внизу
+  useLayoutEffect(() => {
+    if (stick.current) bottomRef.current?.scrollIntoView({ block: 'end' });
+  }, [msgs.length, loading]);
+  useEffect(() => {
+    const on = () => {
+      stick.current = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
+    };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+
+  async function send() {
+    const t = text.trim();
+    if (!t || sending) return;
+    if (t.length > 1000) return toast('Максимум 1000 символов');
+    setSending(true);
+    if (editing) {
+      const { error } = await supabase.from('chat_messages').update({ text: t }).eq('id', editing.id);
+      if (error) toast(errText(error));
+      else { setEditing(null); setText(''); }
+    } else {
+      const { data, error } = await supabase.from('chat_messages').insert({ text: t, reply_to: replyTo?.id ?? null }).select().single();
+      if (error) toast(errText(error));
+      else {
+        stick.current = true;
+        setMsgs((prev) => (prev.some((x) => x.id === data.id) ? prev : [...prev, data as Msg]));
+        setText(''); setReplyTo(null);
+      }
+    }
+    setSending(false);
+  }
+
+  async function react(m: Msg, emoji: string) {
+    const mine = reactions.find((r) => r.message_id === m.id && r.user_id === me && r.emoji === emoji);
+    if (mine) {
+      setReactions((prev) => prev.filter((x) => !same(x, mine)));
+      const { error } = await supabase.from('chat_reactions').delete().match({ message_id: m.id, user_id: me, emoji });
+      if (error) toast(errText(error));
+    } else {
+      const r = { message_id: m.id, user_id: me, emoji };
+      setReactions((prev) => [...prev, r]);
+      const { error } = await supabase.from('chat_reactions').insert({ message_id: m.id, emoji });
+      if (error && !/duplicate/i.test(error.message)) toast(errText(error));
+    }
+  }
+
+  async function remove(m: Msg) {
+    if (!confirm('Удалить сообщение?')) return;
+    const { error } = await supabase.from('chat_messages').update({ deleted_at: new Date().toISOString() }).eq('id', m.id);
+    if (error) toast(errText(error));
+  }
+
+  const byId = new Map(msgs.map((m) => [m.id, m]));
+  const name = (uid: string) => people.get(uid)?.nickname ?? 'участник';
+
+  return (
+    <div className="max-w-xl mx-auto px-3 pt-2">
+      <h1 className="h1 px-1 mb-4">Чат</h1>
+      {loading && <div className="text-muted px-1">Загрузка…</div>}
+      {!loading && msgs.length === 0 && <div className="card p-5 text-center text-muted">Здесь пока тихо. Напиши первым!</div>}
+
+      <div className="flex flex-col gap-1.5 pb-36">
+        {msgs.map((m, i) => {
+          const prev = msgs[i - 1];
+          const own = m.user_id === me && m.kind === 'user';
+          const showHead = !own && m.kind === 'user' && (!prev || prev.user_id !== m.user_id || prev.kind !== 'user');
+          const newDay = !prev || prev.created_at.slice(0, 10) !== m.created_at.slice(0, 10);
+          const rs = reactions.filter((r) => r.message_id === m.id);
+          const counts = EMOJIS.map((e) => ({ e, n: rs.filter((r) => r.emoji === e).length, mine: rs.some((r) => r.emoji === e && r.user_id === me) })).filter((x) => x.n > 0);
+          const quoted = m.reply_to ? byId.get(m.reply_to) : null;
+          return (
+            <div key={m.id}>
+              {newDay && <div className="text-center text-xs text-muted my-3">{new Date(m.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</div>}
+              {m.kind === 'system' ? (
+                <div className="text-center my-2">
+                  <span className="inline-block text-sm text-goldink bg-gold/10 border border-gold/30 rounded-full px-4 py-2">{m.text}</span>
+                </div>
+              ) : (
+                <div className={`flex gap-2 ${own ? 'justify-end' : 'justify-start'} ${showHead ? 'mt-2' : ''}`}>
+                  {!own && <div className="w-8 shrink-0">{showHead && <Avatar value={people.get(m.user_id)?.avatar} size={32} />}</div>}
+                  <div className={`max-w-[80%] min-w-0 ${own ? 'items-end' : 'items-start'} flex flex-col`}>
+                    {showHead && <div className="text-xs text-muted mb-0.5 px-1">{name(m.user_id)}</div>}
+                    <button
+                      onClick={() => !m.deleted_at && setMenu(m)}
+                      className={`text-left rounded-2xl px-3.5 py-2 break-words whitespace-pre-wrap max-w-full
+                        ${m.deleted_at ? 'italic text-muted bg-surface border border-line/60' : own ? 'bg-gold/20 border border-gold/30' : 'bg-surface border border-line/60'}`}
+                    >
+                      {quoted && !m.deleted_at && (
+                        <span className="block border-l-2 border-gold pl-2 mb-1 text-xs text-muted line-clamp-2">
+                          <b>{name(quoted.user_id)}:</b> {quoted.deleted_at ? 'сообщение удалено' : quoted.text}
+                        </span>
+                      )}
+                      {m.deleted_at ? 'Сообщение удалено' : m.text}
+                      <span className="block text-[10px] text-muted mt-0.5 text-right">
+                        {m.edited_at && !m.deleted_at && 'изменено · '}
+                        {new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </button>
+                    {counts.length > 0 && !m.deleted_at && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {counts.map((c) => (
+                          <ReactionChip key={c.e} emoji={c.e} n={c.n} mine={c.mine}
+                            onTap={() => react(m, c.e)} onLong={() => setWho({ msg: m.id, emoji: c.e })} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* поле ввода */}
+      <div className="fixed inset-x-0 z-30 bg-bg/95 backdrop-blur border-t border-line/60" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
+        <div className="max-w-xl mx-auto px-3 py-2">
+          {(replyTo || editing) && (
+            <div className="flex items-center gap-2 text-sm mb-2 px-1">
+              <span className="text-goldink shrink-0">{editing ? <IconEdit size={16} /> : <IconReply size={16} />}</span>
+              <span className="flex-1 min-w-0 truncate text-muted">
+                {editing ? 'Редактирование' : <>Ответ <b>{name(replyTo!.user_id)}</b>: {replyTo!.text}</>}
+              </span>
+              <button className="w-9 h-9 grid place-items-center text-muted" onClick={() => { setReplyTo(null); if (editing) { setEditing(null); setText(''); } }} aria-label="Отменить"><IconClose size={18} /></button>
+            </div>
+          )}
+          {blocked ? (
+            <div className="text-center text-muted text-sm py-3">Отправка сообщений ограничена администратором.</div>
+          ) : (
+            <div className="flex items-end gap-2">
+              <textarea
+                className="input !min-h-[48px] max-h-32 py-3 resize-none"
+                rows={1}
+                placeholder="Сообщение"
+                value={text}
+                maxLength={1000}
+                onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(128, e.target.scrollHeight) + 'px'; }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); void send(); } }}
+              />
+              <button className="btn-gold !px-0 w-12 shrink-0" onClick={send} disabled={!text.trim() || sending} aria-label="Отправить"><IconSend size={20} /></button>
+            </div>
+          )}
+          {text.length > 900 && <div className="text-xs text-muted text-right mt-1">{text.length} / 1000</div>}
+        </div>
+      </div>
+
+      <Sheet open={!!menu} onClose={() => setMenu(null)} title="Сообщение">
+        {menu && (
+          <>
+            <div className="flex justify-between gap-2 mb-4">
+              {EMOJIS.map((e) => {
+                const mine = reactions.some((r) => r.message_id === menu.id && r.user_id === me && r.emoji === e);
+                return (
+                  <button key={e} className={`flex-1 h-14 rounded-2xl text-2xl ${mine ? 'bg-gold/20 border border-gold/50' : 'bg-surface2'}`}
+                    onClick={() => { void react(menu, e); setMenu(null); }} aria-pressed={mine}>{e}</button>
+                );
+              })}
+            </div>
+            <div className="flex flex-col gap-2">
+              {menu.kind === 'user' && !blocked && (
+                <button className="btn-ghost justify-start" onClick={() => { setReplyTo(menu); setEditing(null); setMenu(null); }}><IconReply size={20} /> Ответить</button>
+              )}
+              {menu.user_id === me && menu.kind === 'user' && (
+                <button className="btn-ghost justify-start" onClick={() => { setEditing(menu); setReplyTo(null); setText(menu.text); setMenu(null); }}><IconEdit size={20} /> Изменить</button>
+              )}
+              {(menu.user_id === me || isAdmin()) && (
+                <button className="btn-danger justify-start" onClick={() => { void remove(menu); setMenu(null); }}><IconTrash size={20} /> Удалить{menu.user_id !== me ? ' (админ)' : ''}</button>
+              )}
+            </div>
+          </>
+        )}
+      </Sheet>
+
+      <Sheet open={!!who} onClose={() => setWho(null)} title={who ? `Реакция ${who.emoji}` : ''}>
+        {who && reactions.filter((r) => r.message_id === who.msg && r.emoji === who.emoji).map((r) => (
+          <div key={r.user_id} className="flex items-center gap-3 py-2">
+            <Avatar value={people.get(r.user_id)?.avatar} size={36} />
+            <span className="font-medium">{name(r.user_id)}</span>
+          </div>
+        ))}
+      </Sheet>
+    </div>
+  );
+}
+
+function same(a: Reaction, b: Reaction) {
+  return a.message_id === b.message_id && a.user_id === b.user_id && a.emoji === b.emoji;
+}
+
+/** Чип реакции: тап — поставить/снять, долгое нажатие — кто поставил */
+function ReactionChip({ emoji, n, mine, onTap, onLong }: { emoji: string; n: number; mine: boolean; onTap: () => void; onLong: () => void }) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const long = useRef(false);
+  return (
+    <button
+      className={`h-8 px-2.5 rounded-full text-sm flex items-center gap-1 border select-none ${mine ? 'bg-gold/20 border-gold/50' : 'bg-surface2 border-transparent'}`}
+      onPointerDown={() => { long.current = false; timer.current = setTimeout(() => { long.current = true; onLong(); }, 450); }}
+      onPointerUp={() => clearTimeout(timer.current)}
+      onPointerLeave={() => clearTimeout(timer.current)}
+      onContextMenu={(e) => { e.preventDefault(); onLong(); }}
+      onClick={() => { if (!long.current) onTap(); }}
+      aria-pressed={mine}
+      aria-label={`${emoji} ${n}. Долгое нажатие — кто поставил`}
+    >
+      <span>{emoji}</span><span className="tabular-nums font-semibold">{n}</span>
+    </button>
+  );
+}
