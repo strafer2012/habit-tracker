@@ -47,12 +47,12 @@ jobs:
         if: env.SUPABASE_ACCESS_TOKEN != ''
       - uses: supabase/setup-cli@v1
         if: env.SUPABASE_ACCESS_TOKEN != ''
-        with: { version: latest }
+        with: { version: 3.6.0 }
       - name: supabase db push
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: |
-          supabase link --project-ref "$PROJECT_REF" -p "$SUPABASE_DB_PASSWORD"
-          supabase db push -p "$SUPABASE_DB_PASSWORD"
+          supabase link --project-ref "$PROJECT_REF"
+          supabase db push --remote -p "$SUPABASE_DB_PASSWORD" --yes
 
   deploy:
     needs: [test, migrate]
