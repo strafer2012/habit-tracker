@@ -65,7 +65,7 @@ function saveCache() {
   try {
     localStorage.setItem(cacheKey(state.userId), JSON.stringify({
       profile: state.profile, settings: state.settings, habits: state.habits,
-      done: [...state.done], summary: state.summary, flags: state.flags,
+      done: [...state.done], summary: state.summary, flags: state.flags, cursor: syncCursor,
     }));
   } catch { /* переполнение — не критично */ }
 }
@@ -80,6 +80,7 @@ function loadCache(uid: string) {
       const done = new Set<string>(c.done);
       for (const op of q) op.done ? done.add(key(op.habit_id, op.date)) : done.delete(key(op.habit_id, op.date));
       set({ profile: c.profile, settings: c.settings, habits: c.habits, done, summary: c.summary, flags: c.flags || {}, pending: q });
+      syncCursor = typeof c.cursor === 'string' ? c.cursor : null;
       return true;
     }
     set({ pending: q });
@@ -88,17 +89,37 @@ function loadCache(uid: string) {
 }
 
 // ---------------- загрузка ----------------
-async function fetchAllDone(uid: string): Promise<Set<string>> {
-  const out = new Set<string>();
+// Курсор синхронизации: время последнего изменения отметок, которое мы уже видели.
+// При повторных загрузках тянем только изменения после него — трафик почти не растёт с историей.
+let syncCursor: string | null = null;
+const OVERLAP_MS = 10 * 60 * 1000; // перекрытие на случай задержек фиксации транзакций
+
+async function fetchLogs(uid: string): Promise<Set<string>> {
   const page = 1000;
+  const incremental = syncCursor !== null;
+  const out = incremental ? new Set(state.done) : new Set<string>();
+  const since = incremental ? new Date(new Date(syncCursor!).getTime() - OVERLAP_MS).toISOString() : null;
+  let cursor = syncCursor;
   for (let from = 0; ; from += page) {
-    const { data, error } = await supabase.from('habit_logs').select('habit_id, date')
-      .eq('user_id', uid).eq('done', true).order('date').range(from, from + page - 1);
+    let q = supabase.from('habit_logs').select('habit_id, date, done, updated_at').eq('user_id', uid);
+    q = since ? q.gt('updated_at', since) : q.eq('done', true);
+    const { data, error } = await q.order('updated_at').order('habit_id').range(from, from + page - 1);
     if (error) throw error;
-    data.forEach((r) => out.add(key(r.habit_id, r.date)));
+    for (const r of data) {
+      const k = key(r.habit_id, r.date);
+      r.done ? out.add(k) : out.delete(k);
+      if (!cursor || r.updated_at > cursor) cursor = r.updated_at;
+    }
     if (data.length < page) break;
   }
+  syncCursor = cursor ?? new Date(0).toISOString();
   return out;
+}
+
+/** Полная перезагрузка отметок (например, после импорта) */
+export async function fullResync() {
+  syncCursor = null;
+  await refresh();
 }
 
 export async function refresh() {
@@ -109,7 +130,7 @@ export async function refresh() {
       supabase.from('profiles').select('*').eq('user_id', uid).single(),
       supabase.from('settings').select('*').eq('user_id', uid).single(),
       supabase.from('habits').select('*').eq('user_id', uid).order('sort_order').order('created_at'),
-      fetchAllDone(uid),
+      fetchLogs(uid),
       supabase.from('feature_flags').select('*'),
     ]);
     if (p.error) throw p.error;
@@ -265,12 +286,14 @@ let flagsChannel: ReturnType<typeof supabase.channel> | null = null;
 async function onSession(uid: string | null, email: string | null) {
   if (uid === state.userId && state.status === 'ready') return;
   if (!uid) {
+    syncCursor = null;
     flagsChannel?.unsubscribe();
     flagsChannel = null;
     set({ status: 'signedOut', userId: null, email: null, profile: null, settings: null, habits: [], done: new Set(), pending: [], summary: null });
     return;
   }
   set({ userId: uid, email });
+  syncCursor = null;
   const cached = loadCache(uid);
   if (cached) set({ status: 'ready' });
   await refresh();

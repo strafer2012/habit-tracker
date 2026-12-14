@@ -1,14 +1,14 @@
 import { supabase } from '../../lib/supabase';
-import { getState, refresh } from '../../lib/store';
+import { getState, fullResync } from '../../lib/store';
 import type { Habit } from '../../lib/types';
 
-interface LogRow { habit_id: string; date: string; done: boolean; note: string | null }
+interface LogRow { habit_id: string; date: string; done: boolean; note: string | null; xp?: number }
 
 async function allLogs(): Promise<LogRow[]> {
   const uid = getState().userId!;
   const out: LogRow[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('habit_logs').select('habit_id, date, done, note')
+    const { data, error } = await supabase.from('habit_logs').select('habit_id, date, done, note, xp')
       .eq('user_id', uid).order('date').range(from, from + 999);
     if (error) throw error;
     out.push(...data);
@@ -84,6 +84,6 @@ export async function importJSON(file: File): Promise<string> {
     const { error } = await supabase.from('habit_logs').upsert(logs.slice(i, i + 500), { onConflict: 'habit_id,date' });
     if (error) throw error;
   }
-  await refresh();
+  await fullResync();
   return `Импортировано: ${created} новых привычек, ${logs.length} отметок`;
 }

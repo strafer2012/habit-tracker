@@ -31,14 +31,15 @@ export function SettingsScreen() {
 
   async function uploadAvatar(file: File) {
     const img = await createImageBitmap(file);
-    const size = 128;
+    const size = 96;
     const c = document.createElement('canvas');
     c.width = size; c.height = size;
     const ctx = c.getContext('2d')!;
     const k = Math.max(size / img.width, size / img.height);
     ctx.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k);
-    const url = c.toDataURL('image/jpeg', 0.8);
-    if (url.length > 20000) return toast('Картинка слишком большая');
+    let url = c.toDataURL('image/webp', 0.75);
+    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', 0.75);
+    if (url.length > 12000) return toast('Картинка слишком большая');
     if (await updateProfile({ avatar: url })) setAvatarOpen(false);
   }
 

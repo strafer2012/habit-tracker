@@ -14,12 +14,22 @@ interface Msg {
 interface Reaction { message_id: number; user_id: string; emoji: string }
 interface PubProfile { user_id: string; nickname: string; avatar: string | null }
 
+// Кеш чата между заходами на вкладку: при повторном открытии тянем только новое/изменённое
+const cache = {
+  userId: null as string | null,
+  msgs: [] as Msg[],
+  reactions: [] as Reaction[],
+  people: new Map<string, PubProfile>(),
+  syncedAt: null as string | null,
+};
+const OVERLAP_MS = 5 * 60 * 1000;
+
 export function ChatScreen() {
   const s = useStore();
   const me = s.userId!;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [people, setPeople] = useState<Map<string, PubProfile>>(new Map());
+  const [people, setPeople] = useState<Map<string, PubProfile>>(() => new Map(cache.people));
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
@@ -31,26 +41,54 @@ export function ChatScreen() {
   const stick = useRef(true);
   const blocked = !!s.profile?.blocked;
 
-  const loadPeople = useCallback(async () => {
-    const { data } = await supabase.from('public_profiles').select('user_id, nickname, avatar');
-    if (data) setPeople(new Map(data.map((p) => [p.user_id, p])));
+  // профили только тех, кто есть в переписке и ещё не загружен (аватары бывают тяжёлыми)
+  const loadPeople = useCallback(async (ids: string[]) => {
+    const missing = [...new Set(ids)].filter((id) => !cache.people.has(id));
+    if (!missing.length) return;
+    const { data } = await supabase.from('public_profiles').select('user_id, nickname, avatar').in('user_id', missing);
+    if (data) {
+      data.forEach((p) => cache.people.set(p.user_id, p));
+      setPeople(new Map(cache.people));
+    }
   }, []);
 
   useEffect(() => {
     let alive = true;
+    if (cache.userId !== me) {
+      cache.userId = me; cache.msgs = []; cache.reactions = []; cache.people = new Map(); cache.syncedAt = null;
+    }
     (async () => {
-      const [m] = await Promise.all([
-        supabase.from('chat_messages').select('*').order('created_at', { ascending: false }).limit(PAGE),
-        loadPeople(),
-      ]);
-      if (!alive) return;
-      if (m.error) { toast(errText(m.error)); setLoading(false); return; }
-      const list = (m.data as Msg[]).reverse();
+      const startedAt = new Date().toISOString();
+      let list: Msg[];
+      if (cache.msgs.length && cache.syncedAt) {
+        setMsgs(cache.msgs);
+        setReactions(cache.reactions);
+        setPeople(new Map(cache.people));
+        setLoading(false);
+        const lastId = cache.msgs[cache.msgs.length - 1].id;
+        const since = new Date(new Date(cache.syncedAt).getTime() - OVERLAP_MS).toISOString();
+        const m = await supabase.from('chat_messages').select('*')
+          .or(`id.gt.${lastId},edited_at.gt.${since},deleted_at.gt.${since}`)
+          .order('id').limit(500);
+        if (!alive || m.error) return;
+        const byId = new Map(cache.msgs.map((x) => [x.id, x]));
+        (m.data as Msg[]).forEach((x) => byId.set(x.id, x));
+        list = [...byId.values()].sort((a, b) => a.id - b.id).slice(-PAGE * 2);
+      } else {
+        const m = await supabase.from('chat_messages').select('*').order('created_at', { ascending: false }).limit(PAGE);
+        if (!alive) return;
+        if (m.error) { toast(errText(m.error)); setLoading(false); return; }
+        list = (m.data as Msg[]).reverse();
+      }
       setMsgs(list);
       if (list.length) {
-        const r = await supabase.from('chat_reactions').select('message_id, user_id, emoji').gte('message_id', list[0].id);
+        const [r] = await Promise.all([
+          supabase.from('chat_reactions').select('message_id, user_id, emoji').gte('message_id', list[0].id),
+          loadPeople(list.map((x) => x.user_id)),
+        ]);
         if (alive && r.data) setReactions(r.data);
       }
+      cache.syncedAt = startedAt;
       setLoading(false);
     })();
 
@@ -59,7 +97,7 @@ export function ChatScreen() {
         if (p.eventType === 'INSERT') {
           const m = p.new as Msg;
           setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-          setPeople((prev) => { if (!prev.has(m.user_id)) void loadPeople(); return prev; });
+          void loadPeople([m.user_id]);
         } else if (p.eventType === 'UPDATE') {
           const m = p.new as Msg;
           setMsgs((prev) => prev.map((x) => (x.id === m.id ? m : x)));
@@ -69,6 +107,7 @@ export function ChatScreen() {
         if (p.eventType === 'INSERT') {
           const r = p.new as Reaction;
           setReactions((prev) => prev.some((x) => same(x, r)) ? prev : [...prev, r]);
+          void loadPeople([r.user_id]);
         } else if (p.eventType === 'DELETE') {
           const r = p.old as Reaction;
           setReactions((prev) => prev.filter((x) => !same(x, r)));
@@ -76,7 +115,11 @@ export function ChatScreen() {
       })
       .subscribe();
     return () => { alive = false; void ch.unsubscribe(); };
-  }, [loadPeople]);
+  }, [loadPeople, me]);
+
+  // держим кеш в актуальном состоянии
+  useEffect(() => { cache.msgs = msgs; }, [msgs]);
+  useEffect(() => { cache.reactions = reactions; }, [reactions]);
 
   // автопрокрутка вниз, если пользователь и так внизу
   useLayoutEffect(() => {

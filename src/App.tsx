@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { configured } from './lib/supabase';
 import { useStore, flagOn, isAdmin, updateProfile } from './lib/store';
 import { useRoute, navigate, type Route } from './lib/router';
@@ -9,14 +9,14 @@ import {
 } from './lib/icons';
 import { LoginScreen } from './modules/auth/LoginScreen';
 import { TodayScreen } from './modules/today/TodayScreen';
-import { CalendarScreen } from './modules/calendar/CalendarScreen';
-import { StatsScreen } from './modules/stats/StatsScreen';
+const CalendarScreen = lazy(() => import('./modules/calendar/CalendarScreen').then((m) => ({ default: m.CalendarScreen })));
+const StatsScreen = lazy(() => import('./modules/stats/StatsScreen').then((m) => ({ default: m.StatsScreen })));
 import { HabitsScreen } from './modules/habits/HabitsScreen';
-import { LeaderboardScreen } from './modules/leaderboard/LeaderboardScreen';
-import { ChatScreen } from './modules/chat/ChatScreen';
+const LeaderboardScreen = lazy(() => import('./modules/leaderboard/LeaderboardScreen').then((m) => ({ default: m.LeaderboardScreen })));
+const ChatScreen = lazy(() => import('./modules/chat/ChatScreen').then((m) => ({ default: m.ChatScreen })));
 import { useChatUnread } from './modules/chat/useChatUnread';
-import { SettingsScreen } from './modules/settings/SettingsScreen';
-import { AdminScreen } from './modules/admin/AdminScreen';
+const SettingsScreen = lazy(() => import('./modules/settings/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
+const AdminScreen = lazy(() => import('./modules/admin/AdminScreen').then((m) => ({ default: m.AdminScreen })));
 
 export function App() {
   const s = useStore();
@@ -94,7 +94,9 @@ function Shell() {
         </div>
       </header>
 
-      <main className="flex-1 pb-[88px]">{screens[route]}</main>
+      <main className="flex-1 pb-[88px]">
+        <Suspense fallback={<div className="p-6 text-muted">Загрузка…</div>}>{screens[route]}</Suspense>
+      </main>
 
       <nav className="fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur border-t border-line/60 pb-safe">
         <div className="max-w-xl mx-auto flex">

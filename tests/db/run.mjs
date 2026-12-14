@@ -112,7 +112,7 @@ await test('B создаёт привычку и отмечает сегодня
 await test('A не видит привычки и отметки B', async () => {
   const h = ok(await A.from('habits').select('id').eq('user_id', bId));
   assert.equal(h.length, 0);
-  const l = ok(await A.from('habit_logs').select('id').eq('habit_id', bHabit));
+  const l = ok(await A.from('habit_logs').select('habit_id').eq('habit_id', bHabit));
   assert.equal(l.length, 0);
   const x = ok(await A.from('xp_events').select('id').eq('user_id', bId));
   assert.equal(x.length, 0);
@@ -155,6 +155,9 @@ await test('накрутка напрямую невозможна', async () =>
   const r = await B.from('profiles').update({ xp_total: 99999 }).eq('user_id', bId);
   assert.ok(r.error, 'xp_total нельзя менять');
   bad(await B.rpc('xp_recompute', { uid: bId, d: today, hid: bHabit }), 'rpc');
+  const x = await B.from('habit_logs').upsert({ habit_id: bHabit, date: today, done: true, xp: 999 }, { onConflict: 'habit_id,date' });
+  assert.ok(x.error, 'колонку xp клиент писать не может');
+  bad(await B.rpc('refresh_user_stats', { uid: bId }), 'внутренняя функция');
   assert.equal(await xp(B), 40);
 });
 await test('отметка за позавчера: +10 без бонуса идеального дня', async () => {
@@ -197,6 +200,16 @@ await test('рейтинг показывает только участвующ�
   assert.ok(lb.some((r) => r.user_id === bId && r.is_me));
   assert.ok(lb.some((r) => r.user_id === aId));
   assert.deepEqual(Object.keys(lb[0]).sort(), ['avatar', 'is_me', 'level', 'nickname', 'rank', 'user_id', 'value']);
+});
+await test('рейтинг ограничен по числу строк, своя строка есть всегда', async () => {
+  const l = ok(await B.rpc('leaderboard', { period: 'all', metric: 'xp', max_rows: 1 }));
+  assert.ok(l.length <= 2);
+  assert.ok(l.some((r) => r.is_me));
+});
+await test('кеш серий виден только себе', async () => {
+  const own = ok(await B.from('user_stats').select('*'));
+  assert.equal(own.length, 1);
+  assert.equal(own[0].win_current, 7);
 });
 await test('после включения участия B виден всем', async () => {
   ok(await B.from('profiles').update({ show_in_leaderboard: true }).eq('user_id', bId));

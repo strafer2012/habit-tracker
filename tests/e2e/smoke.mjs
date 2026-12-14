@@ -64,6 +64,28 @@ await A.p.getByText(/из 19/).waitFor();
 assert.equal(await A.p.getByRole('button', { name: /Пост в Telegram/ }).getAttribute('aria-pressed'), 'true');
 step('после перезагрузки сессия и отметки на месте');
 
+// Второе устройство того же пользователя: инкрементальная синхронизация
+const A2 = await ctx({ width: 390, height: 844 });
+await A2.p.goto(BASE);
+await A2.p.getByLabel('Email').fill(`alex_${rnd}@test.local`);
+await A2.p.getByLabel('Пароль').fill('secret-pass-123');
+await A2.p.locator('form button.btn-gold').click();
+await A2.p.getByText(/15 из 19/).waitFor({ timeout: 15000 });
+await A.p.getByRole('button', { name: /Длинный YouTube/ }).click();
+await A.p.getByRole('button', { name: /Пост в Telegram/ }).click(); // снять
+await A.p.waitForTimeout(1500);
+await A2.p.reload();
+await A2.p.getByText(/15 из 19/).waitFor({ timeout: 15000 });
+assert.equal(await A2.p.getByRole('button', { name: /Длинный YouTube/ }).getAttribute('aria-pressed'), 'true');
+assert.equal(await A2.p.getByRole('button', { name: /Пост в Telegram/ }).getAttribute('aria-pressed'), 'false');
+const cursor = await A2.p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cache:')).map((k) => JSON.parse(localStorage.getItem(k)).cursor)[0]);
+assert.ok(cursor, 'курсор синхронизации сохранён');
+await A.p.getByRole('button', { name: /Пост в Telegram/ }).click(); // вернуть как было
+await A.p.getByRole('button', { name: /Длинный YouTube/ }).click();
+await A.p.waitForTimeout(1500);
+await A2.c.close();
+step('второе устройство: отметки и снятия подтягиваются только изменениями');
+
 // Тема: переключение и сохранение
 await A.p.getByRole('button', { name: /Тёмная тема/ }).click();
 assert.equal(await A.p.evaluate(() => document.documentElement.dataset.theme), 'light');

@@ -107,9 +107,16 @@ export function AdminScreen() {
                 </div>
               </div>
               {!expired && !used && (
-                <button className="btn-ghost !min-h-[40px] !px-3 text-sm" onClick={async () => {
-                  try { await navigator.clipboard.writeText(link(i.code)); toast('Ссылка скопирована'); } catch { toast(link(i.code)); }
-                }}>Ссылка</button>
+                <div className="flex gap-1.5 shrink-0">
+                  <button className="btn-ghost !min-h-[40px] !px-3 text-sm" onClick={async () => {
+                    try { await navigator.clipboard.writeText(link(i.code)); toast('Ссылка скопирована'); } catch { toast(link(i.code)); }
+                  }}>Ссылка</button>
+                  <button className="btn-ghost !min-h-[40px] !px-3 text-sm text-muted" aria-label={`Отключить код ${i.code}`} onClick={async () => {
+                    if (!confirm(`Отключить код ${i.code}? По нему больше нельзя будет зарегистрироваться.`)) return;
+                    const { error } = await supabase.from('invites').update({ expires_at: new Date().toISOString() }).eq('code', i.code);
+                    if (error) toast(errText(error)); else void load();
+                  }}>Откл.</button>
+                </div>
               )}
             </div>
           );
