@@ -1,24 +1,29 @@
-// Логотип «Формулы Дисциплины»: FD с чертой на золотом фоне (как аватар Telegram-канала).
-// Те же фигуры — в public/icons/icon.svg и PNG-иконках (scripts/make-icons.mjs).
+// Логотип «Формулы Дисциплины» (FD с чертой на золотом фоне) — геометрия из авторского файла 1080×1080.
+// Те же фигуры — в public/icons (scripts/make-icons.mjs): менять в обоих местах.
 import { useId } from 'react';
 
-const LOGO_F = 'M105 150h70v180h-70zM175 150h80v56h-80zM175 220h60v50h-60z';
-const LOGO_D = 'M285 150H340A90 90 0 0 1 340 330H285zM355 212H360A28 28 0 0 1 360 268H355z';
+export const LOGO_PATHS = {
+  f: 'M278 395H497V464H360V515H489V581H360V686H278Z',
+  d: 'M535 395H650C737 395 796 452 796 540C796 629 737 686 650 686H535ZM616 462V619H645C692 619 714 591 714 540C714 490 692 462 645 462Z',
+  bar: { x: 425, y: 751, w: 230, h: 13 },
+};
 
-export function Logo({ size = 32, radius = 0.22 }: { size?: number; radius?: number }) {
+/** В интерфейсе логотип чуть крупнее внутри плашки (кадр 120…960), чтобы читался в 32 px */
+export function Logo({ size = 32 }: { size?: number }) {
   const id = `fdg${useId().replace(/:/g, '')}`;
+  const { f, d, bar } = LOGO_PATHS;
   return (
-    <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true" className="shrink-0">
+    <svg width={size} height={size} viewBox="120 120 840 840" aria-hidden="true" className="shrink-0">
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#f3cf6e" /><stop offset="1" stopColor="#c48a26" />
+          <stop offset="0" stopColor="#f7d67f" /><stop offset="0.5" stopColor="#d49c37" /><stop offset="1" stopColor="#b8842b" />
         </linearGradient>
       </defs>
-      <rect width="512" height="512" rx={512 * radius} fill={`url(#${id})`} />
-      <g transform="translate(256 256) scale(1.12) translate(-268 -269)" fill="#141008">
-        <path d={LOGO_F} />
-        <path d={LOGO_D} fillRule="evenodd" />
-        <rect x="208" y="372" width="120" height="16" rx="8" />
+      <rect x="120" y="120" width="840" height="840" rx="190" fill={`url(#${id})`} />
+      <g fill="#0b0b0d">
+        <path d={f} />
+        <path d={d} fillRule="evenodd" />
+        <rect x={bar.x} y={bar.y} width={bar.w} height={bar.h} rx={bar.h / 2} />
       </g>
     </svg>
   );

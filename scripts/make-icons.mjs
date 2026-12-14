@@ -1,29 +1,28 @@
-// Генерирует иконки приложения из логотипа FD (фигуры — как в src/lib/Logo.tsx).
+// Генерирует иконки приложения из логотипа FD (геометрия — как в src/lib/Logo.tsx, кадр 1080×1080).
 //   node scripts/make-icons.mjs   (нужен Playwright с Chromium)
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const F = 'M105 150h70v180h-70zM175 150h80v56h-80zM175 220h60v50h-60z';
-const D = 'M285 150H340A90 90 0 0 1 340 330H285zM355 212H360A28 28 0 0 1 360 268H355z';
-const svg = ({ rx, scale }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3cf6e"/><stop offset="1" stop-color="#c48a26"/></linearGradient></defs>
-  <rect width="512" height="512" rx="${rx}" fill="url(#g)"/>
-  <g transform="translate(256 256) scale(${scale}) translate(-256 -256) translate(256 256) scale(1.12) translate(-268 -269)" fill="#141008">
-    <path d="${F}"/><path d="${D}" fill-rule="evenodd"/>
-    <rect x="208" y="372" width="120" height="16" rx="8"/>
-  </g>
+const F = 'M278 395H497V464H360V515H489V581H360V686H278Z';
+const D = 'M535 395H650C737 395 796 452 796 540C796 629 737 686 650 686H535ZM616 462V619H645C692 619 714 591 714 540C714 490 692 462 645 462Z';
+// rx: скругление плашки; view: кадр (для обычной иконки буквы чуть крупнее, maskable — как в оригинале)
+const svg = ({ rx, view }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7d67f"/><stop offset="0.5" stop-color="#d49c37"/><stop offset="1" stop-color="#b8842b"/></linearGradient></defs>
+  <rect x="-200" y="-200" width="1480" height="1480" fill="url(#g)"/>
+  <g fill="#0b0b0d"><path d="${F}"/><path d="${D}" fill-rule="evenodd"/><rect x="425" y="751" width="230" height="13" rx="6.5"/></g>
 </svg>
-`;
+`.replace('<rect x="-200"', rx ? `<clipPath id="c"><rect x="120" y="120" width="840" height="840" rx="${rx}"/></clipPath><rect clip-path="url(#c)" x="-200"` : '<rect x="-200"');
 
 const dir = new URL('../public/icons/', import.meta.url);
-fs.writeFileSync(new URL('icon.svg', dir), svg({ rx: 112, scale: 1 }));
+const ICON = { rx: 190, view: '120 120 840 840' };
+fs.writeFileSync(new URL('icon.svg', dir), svg(ICON));
 const b = await chromium.launch();
 const p = await b.newPage();
 for (const [name, size, opts] of [
-  ['icon-192.png', 192, { rx: 112, scale: 1 }],
-  ['icon-512.png', 512, { rx: 112, scale: 1 }],
-  ['icon-maskable-512.png', 512, { rx: 0, scale: 0.78 }],
+  ['icon-192.png', 192, ICON],
+  ['icon-512.png', 512, ICON],
+  ['icon-maskable-512.png', 512, { rx: 0, view: '0 0 1080 1080' }],
 ]) {
   await p.setViewportSize({ width: size, height: size });
   await p.setContent(`<html><body style="margin:0">${svg(opts).replace('<svg ', `<svg width="${size}" height="${size}" `)}</body></html>`);
