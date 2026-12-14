@@ -7,6 +7,7 @@ import { IconShield } from '../../lib/icons';
 import type { Theme } from '../../lib/types';
 import { exportCSV, exportJSON, importJSON } from './exportImport';
 import { AboutCard } from '../about/AboutCard';
+import { AvatarCropper } from './AvatarCropper';
 
 const AVATARS = ['🦁', '🐺', '🦊', '🐯', '🐻', '🦅', '🐬', '🐢', '🦉', '🐼', '🔥', '⚡', '🌊', '🌿', '☀️', '🏔️', '🥊', '🧘', '🏊', '📚'];
 const ZONES = ['Asia/Bangkok', 'Europe/Moscow', 'Europe/Kaliningrad', 'Europe/Samara', 'Asia/Yekaterinburg', 'Asia/Omsk',
@@ -20,6 +21,7 @@ export function SettingsScreen() {
   const [nick, setNick] = useState(p.nickname);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const zones = ZONES.includes(st.timezone) ? ZONES : [st.timezone, ...ZONES];
@@ -30,18 +32,9 @@ export function SettingsScreen() {
     setBusy(null);
   }
 
-  async function uploadAvatar(file: File) {
-    const img = await createImageBitmap(file);
-    const size = 96;
-    const c = document.createElement('canvas');
-    c.width = size; c.height = size;
-    const ctx = c.getContext('2d')!;
-    const k = Math.max(size / img.width, size / img.height);
-    ctx.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k);
-    let url = c.toDataURL('image/webp', 0.75);
-    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', 0.75);
+  async function saveAvatar(url: string) {
     if (url.length > 12000) return toast('Картинка слишком большая');
-    if (await updateProfile({ avatar: url })) setAvatarOpen(false);
+    if (await updateProfile({ avatar: url })) { setCropFile(null); toast('Аватар обновлён'); }
   }
 
   return (
@@ -117,10 +110,15 @@ export function SettingsScreen() {
         </div>
         <label className="btn-ghost w-full cursor-pointer">
           Загрузить фото
-          <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadAvatar(f); }} />
+          <input type="file" accept="image/*" className="hidden" onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) { setAvatarOpen(false); setCropFile(f); }
+          }} />
         </label>
       </Sheet>
 
+      {cropFile && <AvatarCropper file={cropFile} onCancel={() => setCropFile(null)} onSave={saveAvatar} />}
       {pwOpen && <PasswordSheet onClose={() => setPwOpen(false)} />}
     </Screen>
   );
