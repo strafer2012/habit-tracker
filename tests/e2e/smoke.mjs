@@ -146,7 +146,12 @@ await B.p.getByRole('button', { name: /Добавить выбранные/ }).c
 await B.p.getByText(/из 2/).waitFor();
 await B.p.getByRole('button', { name: /Приседания/ }).click();
 await B.p.getByRole('button', { name: /Чтение/ }).click();
-await B.p.getByText(/Всё на сегодня сделано/).waitFor();
+await B.p.getByText(/Всё на сегодня сделано/).first().waitFor();
+await B.p.locator('#confetti').waitFor({ state: 'attached', timeout: 3000 });
+await B.p.getByText('Красавчик!').waitFor();
+await B.p.waitForTimeout(400);
+await B.p.screenshot({ path: `${OUT}/celebrate-390.png` });
+step('идеальный день: конфетти и «Красавчик!»');
 await B.p.waitForTimeout(1500);
 await B.p.reload();
 await B.p.getByText(/\+50/).waitFor({ timeout: 10000 }); // 2×10 + 30 идеальный день

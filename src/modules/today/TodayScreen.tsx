@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, toggle, today as getToday, key } from '../../lib/store';
 import { addDays, diffDays, humanDate, weekdayName, type ISODate } from '../../lib/dates';
 import { isActiveOn, isPaused, isScheduled } from '../../lib/schedule';
@@ -9,6 +9,7 @@ import type { Habit } from '../../lib/types';
 import { SummaryCard } from '../xp/SummaryCard';
 import { StarterTemplates } from '../habits/StarterTemplates';
 import { groupByCategory } from '../habits/categories';
+import { fireConfetti } from './celebrate';
 
 const MAX_BACK = 2; // доотметка вчера и позавчера; старые дни — через календарь
 
@@ -40,6 +41,24 @@ export function TodayScreen() {
   const title = back === 0 ? 'Сегодня' : back === 1 ? 'Вчера' : 'Позавчера';
   const allDone = planned.length > 0 && doneCount === planned.length;
 
+  // Праздник — только в момент, когда отмечена последняя привычка сегодня (не при открытии экрана)
+  const prevAllDone = useRef<{ day: ISODate; value: boolean } | null>(null);
+  const [party, setParty] = useState(false);
+  useEffect(() => {
+    const prev = prevAllDone.current;
+    prevAllDone.current = { day, value: allDone };
+    if (!prev || prev.day !== day || back !== 0) return;
+    if (allDone && !prev.value) {
+      fireConfetti();
+      setParty(true);
+    }
+  }, [allDone, day, back]);
+  useEffect(() => {
+    if (!party) return;
+    const t = setTimeout(() => setParty(false), 2800);
+    return () => clearTimeout(t);
+  }, [party]);
+
   if (s.habits.filter((h) => !h.archived_at).length === 0) {
     return (
       <div className="px-4 pt-2 pb-6 max-w-xl mx-auto">
@@ -52,6 +71,15 @@ export function TodayScreen() {
 
   return (
     <div className="px-4 pt-2 pb-6 max-w-xl mx-auto">
+      {party && (
+        <div className="fixed inset-0 z-[65] grid place-items-center pointer-events-none px-6" role="status" aria-live="polite">
+          <div className="celebrate-pop card px-7 py-6 text-center shadow-2xl border-gold/60">
+            <div className="text-5xl mb-2">🔥</div>
+            <div className="text-2xl font-extrabold">Красавчик!</div>
+            <div className="text-muted mt-1">Всё на сегодня сделано</div>
+          </div>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2 mb-4">
         <button
           className="w-12 h-12 grid place-items-center rounded-full bg-surface2 disabled:opacity-30"
