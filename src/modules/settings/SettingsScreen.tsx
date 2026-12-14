@@ -6,6 +6,7 @@ import { Avatar, Field, Screen, Segmented, Sheet, Toggle, toast } from '../../li
 import { IconShield } from '../../lib/icons';
 import type { Theme } from '../../lib/types';
 import { exportCSV, exportJSON, importJSON } from './exportImport';
+import { AboutCard } from '../about/AboutCard';
 
 const AVATARS = ['🦁', '🐺', '🦊', '🐯', '🐻', '🦅', '🐬', '🐢', '🦉', '🐼', '🔥', '⚡', '🌊', '🌿', '☀️', '🏔️', '🥊', '🧘', '🏊', '📚'];
 const ZONES = ['Asia/Bangkok', 'Europe/Moscow', 'Europe/Kaliningrad', 'Europe/Samara', 'Asia/Yekaterinburg', 'Asia/Omsk',
@@ -104,6 +105,8 @@ export function SettingsScreen() {
         <button className="btn-ghost" onClick={() => setPwOpen(true)}>Сменить пароль</button>
         <button className="btn-ghost text-muted" onClick={() => { if (confirm('Выйти из аккаунта?')) void signOut(); }}>Выйти</button>
       </section>
+
+      <AboutCard />
 
       <Sheet open={avatarOpen} onClose={() => setAvatarOpen(false)} title="Аватар">
         <div className="grid grid-cols-5 gap-2 mb-4">

@@ -1,21 +1,23 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import pkg from './package.json' with { type: 'json' };
 
 // База = имя репозитория на GitHub Pages
 const base = process.env.VITE_BASE ?? '/habit-tracker/';
 
 export default defineConfig({
   base,
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        name: 'Привычки',
-        short_name: 'Привычки',
-        description: 'Трекер привычек: отметил, закрыл.',
+        name: 'Формула Дисциплины — трекер привычек',
+        short_name: 'Формула',
+        description: 'Трекер привычек «Формулы Дисциплины»: отметил, закрыл.',
         lang: 'ru',
         start_url: base,
         scope: base,

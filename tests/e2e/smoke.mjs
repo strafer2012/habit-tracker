@@ -1,6 +1,7 @@
 // Сквозная проверка интерфейса на чистой локальной базе:
 //   npx supabase db reset && npm run build && npx vite preview --port 4173 &
 //   node tests/e2e/smoke.mjs [папка-для-скриншотов]
+// Сценарий рассчитан на понедельник (19 привычек по расписанию у админа) — запускать в понедельник.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import assert from 'node:assert/strict';
@@ -223,13 +224,13 @@ await B.p.goto(`${BASE}#/today`);
 await B.p.getByText(/из 2/).waitFor();
 await B.c.setOffline(true);
 await B.p.getByRole('button', { name: /Чтение/ }).click();
-await B.p.getByText('не синхронизировано').waitFor();
+await B.p.getByRole('status', { name: 'не синхронизировано' }).waitFor();
 await B.p.reload().catch(() => {});
 await B.p.getByText(/из 2/).waitFor({ timeout: 10000 });
 step('без сети: приложение открывается из кеша, отметка в очереди');
 await B.c.setOffline(false);
 await B.p.evaluate(() => window.dispatchEvent(new Event('online')));
-await B.p.getByText('не синхронизировано').waitFor({ state: 'detached', timeout: 15000 });
+await B.p.getByRole('status', { name: 'не синхронизировано' }).waitFor({ state: 'detached', timeout: 15000 });
 step('после появления сети очередь отправлена');
 
 // ---------- выключение функции флагом ----------

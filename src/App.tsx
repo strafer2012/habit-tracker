@@ -4,6 +4,7 @@ import { useStore, flagOn, isAdmin, updateProfile } from './lib/store';
 import { useRoute, navigate, type Route } from './lib/router';
 import { nextTheme, storedTheme } from './lib/theme';
 import { Avatar, ToastHost } from './lib/ui';
+import { Logo } from './lib/Logo';
 import {
   IconAuto, IconCalendar, IconChat, IconCloudOff, IconList, IconMoon, IconStats, IconSun, IconToday, IconTrophy,
 } from './lib/icons';
@@ -69,15 +70,18 @@ function Shell() {
     <div className="min-h-screen flex flex-col">
       <header className="sticky top-0 z-30 bg-bg/90 backdrop-blur pt-safe">
         <div className="max-w-xl mx-auto w-full flex items-center justify-between px-4 h-14">
-          <a href="#/today" className="font-extrabold text-lg tracking-tight flex items-center gap-2">
-            <span className="w-7 h-7 rounded-lg gold-grad grid place-items-center text-onGold text-sm">✓</span>
-            Привычки
+          <a href="#/today" className="flex items-center gap-2.5 min-w-0" aria-label="Формула Дисциплины — на главную">
+            <Logo size={34} />
+            <span className="flex flex-col leading-[1.05]">
+              <span className="text-[10.5px] font-bold tracking-[0.18em] text-goldink">ФОРМУЛА</span>
+              <span className="text-[18px] font-extrabold tracking-tight">Дисциплины</span>
+            </span>
           </a>
           <div className="flex items-center gap-1">
             {(s.pending.length > 0 || !s.online) && (
-              <span className="flex items-center gap-1 text-xs text-muted px-2" title="Есть изменения, которые ещё не отправлены">
+              <span className="flex items-center gap-1 text-xs text-muted px-2" title={s.pending.length > 0 ? 'Есть изменения, которые ещё не отправлены' : 'Нет сети'} role="status" aria-label={s.pending.length > 0 ? 'не синхронизировано' : 'офлайн'}>
                 <IconCloudOff size={18} />
-                {s.pending.length > 0 ? 'не синхронизировано' : 'офлайн'}
+                <span className="hidden min-[420px]:inline">{s.pending.length > 0 ? 'не синхронизировано' : 'офлайн'}</span>
               </span>
             )}
             {isAdmin() && <AdminBell />}
@@ -133,7 +137,7 @@ function Splash({ text }: { text?: string }) {
   return (
     <div className="min-h-screen grid place-items-center p-8 text-center">
       <div>
-        <div className="w-14 h-14 mx-auto rounded-2xl gold-grad grid place-items-center text-onGold text-2xl font-bold mb-4">✓</div>
+        <div className="w-14 mx-auto mb-4"><Logo size={56} /></div>
         <div className="text-muted">{text ?? 'Загрузка…'}</div>
       </div>
     </div>
