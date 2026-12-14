@@ -68,12 +68,13 @@ export function AdminScreen() {
   return (
     <Screen title="Админ">
       {ov && (
-        <div className="grid grid-cols-3 gap-2 mb-6">
+        <div className="grid grid-cols-6 gap-2 mb-6">
           {[
             [ov.members, 'участников'], [ov.active_today, 'отметились сегодня'], [ov.marks_today, 'отметок сегодня'],
             [ov.messages_week, 'сообщений за неделю'], [ov.invites_open, 'открытых кодов'],
-          ].map(([v, l]) => (
-            <div key={l as string} className="card p-3 text-center">
+          ].map(([v, l], i) => (
+            // 3 плитки в первом ряду, 2 широкие во втором — без пустой ячейки
+            <div key={l as string} className={`card p-3 text-center flex flex-col justify-center ${i < 3 ? 'col-span-2' : 'col-span-3'}`}>
               <div className="text-xl font-extrabold tabular-nums">{v}</div>
               <div className="text-[11px] text-muted leading-tight">{l}</div>
             </div>
@@ -84,11 +85,12 @@ export function AdminScreen() {
       <h2 className="h2 mb-3">Приглашения</h2>
       <div className="card p-4 mb-3">
         <div className="grid grid-cols-2 gap-2 mb-2">
-          <label><span className="label">Сколько раз</span>
+          <label className="min-w-0"><span className="label whitespace-nowrap">Сколько раз</span>
             <input className="input" type="number" min={1} max={500} value={uses} onChange={(e) => setUses(Math.max(1, +e.target.value || 1))} /></label>
-          <label><span className="label">Дней действует (0 — бессрочно)</span>
+          <label className="min-w-0"><span className="label whitespace-nowrap">Срок, дней</span>
             <input className="input" type="number" min={0} max={365} value={days} onChange={(e) => setDays(Math.max(0, +e.target.value || 0))} /></label>
         </div>
+        <p className="text-xs text-muted mb-3">Срок 0 — код действует без ограничения по времени.</p>
         <input className="input mb-3" placeholder="Заметка (для кого)" value={note} onChange={(e) => setNote(e.target.value)} />
         <button className="btn-gold w-full" onClick={createInvite}>Создать код</button>
       </div>
