@@ -4,5 +4,6 @@
 
 - Сайт: https://strafer2012.github.io/habit-tracker/
 - Первый запуск: [SETUP.md](SETUP.md)
+- Резервные копии: [BACKUP.md](BACKUP.md)
 - Для разработки (и для Claude Code): [CLAUDE.md](CLAUDE.md)
 - Что сделано: [CHANGELOG.md](CHANGELOG.md) · Идеи: [IDEAS.md](IDEAS.md)

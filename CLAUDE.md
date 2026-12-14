@@ -43,6 +43,7 @@ npm run test:db         # тесты базы (на ЧИСТОЙ базе: сн�
 npm run build           # tsc + сборка в dist/
 # E2E: npm run build && npx vite preview --port 4173 & node tests/e2e/smoke.mjs /tmp/shots
 ```
+Бэкап — `.github/workflows/backup.yml` раз в неделю (`scripts/backup.sh`, восстановление — BACKUP.md).
 Деплой — автоматически при пуше в `main`: тесты → миграции в боевую базу (если заданы секреты) → GitHub Pages.
 
 ## Ключевые правила
