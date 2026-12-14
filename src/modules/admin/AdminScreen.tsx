@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ChatFilterSection } from './ChatFilterSection';
 import { supabase, errText } from '../../lib/supabase';
 import { setFlags, useStore, type Flag } from '../../lib/store';
 import { Avatar, Screen, Toggle, toast } from '../../lib/ui';
@@ -155,6 +156,8 @@ export function AdminScreen() {
           </div>
         ))}
       </div>
+
+      <ChatFilterSection />
 
       <h2 className="h2 mb-1">Правила очков</h2>
       <p className="text-sm text-muted mb-3">Меняются без переписывания кода. Действуют для новых начислений.</p>

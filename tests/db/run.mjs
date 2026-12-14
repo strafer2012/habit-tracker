@@ -334,6 +334,62 @@ await test('админ отмечает уведомления прочитан�
   assert.equal(Date.parse(st.admin_read_at), Date.parse(t));
 });
 
+console.log('Фильтр чата');
+// с повтором: предыдущие тесты могли упереться в лимит частоты (20 сообщений в минуту)
+const say = async (c, text) => {
+  for (let i = 0; ; i++) {
+    await sleep(2100);
+    const r = await c.from('chat_messages').insert({ text }).select().single();
+    if (r.error && /Слишком часто/.test(r.error.message) && i < 30) { await sleep(5000); continue; }
+    return ok(r);
+  }
+};
+let matId, linkId;
+await test('сообщение с матом видят только автор и админ', async () => {
+  const m = await say(B, `ну это п.и.з.д.е.ц ${rnd}`);
+  matId = m.id;
+  assert.equal(m.hidden_reason, 'mat');
+  assert.equal(ok(await B.from('chat_messages').select('id').eq('id', matId)).length, 1);
+  assert.equal(ok(await C.from('chat_messages').select('id').eq('id', matId)).length, 0);
+  assert.equal(ok(await A.from('chat_messages').select('hidden_reason').eq('id', matId).single()).hidden_reason, 'mat');
+});
+await test('сообщение со ссылкой участника скрыто, ссылка админа — нет', async () => {
+  const m = await say(B, `заходите t.me/somechannel ${rnd}`);
+  linkId = m.id;
+  assert.equal(m.hidden_reason, 'link');
+  assert.equal(ok(await C.from('chat_messages').select('id').eq('id', linkId)).length, 0);
+  const a = await say(A, `мой канал https://example.com ${rnd}`);
+  assert.equal(a.hidden_reason, null);
+  assert.equal(ok(await C.from('chat_messages').select('id').eq('id', a.id)).length, 1);
+});
+await test('обычные слова не скрываются', async () => {
+  const m = await say(C, `небо, хлеба, команда, оскорблять, застрахую, т.е. 3.5 км ${rnd}`);
+  assert.equal(m.hidden_reason, null);
+});
+await test('автор не может снять скрытие; правка без мата открывает сообщение', async () => {
+  const r = await B.from('chat_messages').update({ hidden_reason: null }).eq('id', matId);
+  assert.ok(r.error, 'hidden_reason не должен быть доступен клиенту');
+  ok(await B.from('chat_messages').update({ text: `всё отлично ${rnd}` }).eq('id', matId));
+  assert.equal(ok(await C.from('chat_messages').select('id').eq('id', matId)).length, 1);
+});
+await test('скрытые сообщения не попадают в непрочитанные', async () => {
+  ok(await C.from('settings').update({ chat_read_at: new Date(Date.now() - 1000).toISOString() }).eq('user_id', ok(await C.auth.getUser()).user.id));
+  await say(B, `блядь ${rnd}`);
+  assert.equal(ok(await C.rpc('chat_unread')), 0);
+});
+await test('админ получает уведомление о скрытом сообщении', async () => {
+  const rows = ok(await A.from('admin_notifications').select('kind, text').eq('kind', 'chat_hidden'));
+  assert.ok(rows.some((r) => r.text.includes('(ссылка)') && r.text.includes(`Bob${rnd}`)), JSON.stringify(rows));
+  assert.ok(rows.some((r) => r.text.includes('(мат)')));
+});
+await test('список слов: админ правит, участник не видит', async () => {
+  ok(await A.from('chat_filter_words').insert({ pattern: `тестслово${rnd.replace(/[^a-z]/g, '')}*` }));
+  assert.equal(ok(await B.from('chat_filter_words').select('pattern')).length, 0);
+  bad(await B.from('chat_filter_words').insert({ pattern: 'привет' }), 'insert участником');
+  const m = await say(C, `тестслово${rnd.replace(/[^a-z]/g, '')}ами`);
+  assert.equal(m.hidden_reason, 'mat');
+});
+
 console.log(`\n${passed} пройдено, ${failures.length} упало`);
 if (failures.length) process.exit(1);
 process.exit(0);

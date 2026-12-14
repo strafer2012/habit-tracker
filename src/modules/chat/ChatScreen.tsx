@@ -10,6 +10,7 @@ const PAGE = 100;
 interface Msg {
   id: number; user_id: string; kind: 'user' | 'system'; text: string; reply_to: number | null;
   created_at: string; edited_at: string | null; deleted_at: string | null;
+  hidden_reason?: 'mat' | 'link' | null;  // приходит только автору и админу
 }
 interface Reaction { message_id: number; user_id: string; emoji: string }
 interface PubProfile { user_id: string; nickname: string; avatar: string | null }
@@ -220,6 +221,11 @@ export function ChatScreen() {
                         {new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </button>
+                    {m.hidden_reason && !m.deleted_at && isAdmin() && (
+                      <div className="text-[11px] text-muted mt-1 px-1">
+                        Скрыто фильтром ({m.hidden_reason === 'mat' ? 'мат' : 'ссылка'}) — видят только автор и админ
+                      </div>
+                    )}
                     {counts.length > 0 && !m.deleted_at && (
                       <div className="flex flex-wrap gap-1 mt-1">
                         {counts.map((c) => (

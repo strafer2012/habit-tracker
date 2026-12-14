@@ -66,7 +66,7 @@ export function AdminBell() {
       </button>
       <Sheet open={open} onClose={close} title="Уведомления">
         {items.length === 0 ? (
-          <p className="text-muted">Пока пусто. Здесь появятся новые участники и по какой ссылке они пришли.</p>
+          <p className="text-muted">Пока пусто. Здесь появятся новые участники (и по какой ссылке пришли) и скрытые фильтром сообщения чата.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {items.map((n) => (
