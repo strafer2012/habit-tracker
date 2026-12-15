@@ -6,6 +6,7 @@ import { IconDown, IconGrip, IconPlus, IconUp } from '../../lib/icons';
 import { Screen, toast } from '../../lib/ui';
 import type { Habit } from '../../lib/types';
 import { CircleNo, groupByCategory, useHabitNumbers } from './categories';
+import { CopiedChip } from './CopiedFrom';
 import { HabitForm } from './HabitForm';
 
 export function HabitsScreen() {
@@ -128,7 +129,7 @@ function DragList({ items, onMove, onOpen }: { items: Habit[]; onMove: (from: nu
             ><IconGrip size={20} /></span>
             <span className="shrink-0 w-8 h-8 rounded-full grid place-items-center border-2 border-muted/40 mr-2" aria-hidden><CircleNo n={nums.get(h.id)} /></span>
             <button className="flex-1 min-w-0 text-left py-3 min-h-[60px]" onClick={() => onOpen(h)}>
-              <div className="font-semibold break-words leading-snug">{h.title}</div>
+              <div className="font-semibold break-words leading-snug">{h.title}<CopiedChip id={h.copied_from} /></div>
               <div className="text-xs text-muted mt-0.5">
                 {scheduleLabel(h)}
                 {h.pause_from && ` · пауза с ${h.pause_from}${h.pause_to ? ` по ${h.pause_to}` : ''}`}

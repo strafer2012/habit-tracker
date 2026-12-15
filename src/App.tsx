@@ -18,7 +18,7 @@ import { HabitsScreen } from './modules/habits/HabitsScreen';
 const LeaderboardScreen = lazy(() => import('./modules/leaderboard/LeaderboardScreen').then((m) => ({ default: m.LeaderboardScreen })));
 const ChatScreen = lazy(() => import('./modules/chat/ChatScreen').then((m) => ({ default: m.ChatScreen })));
 import { useChatUnread } from './modules/chat/useChatUnread';
-import { AdminBell } from './modules/admin/AdminBell';
+import { Bell } from './modules/notifications/Bell';
 const SettingsScreen = lazy(() => import('./modules/settings/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
 const AdminScreen = lazy(() => import('./modules/admin/AdminScreen').then((m) => ({ default: m.AdminScreen })));
 
@@ -90,7 +90,7 @@ function Shell() {
                 <span className="hidden min-[420px]:inline">{s.pending.length > 0 ? 'не синхронизировано' : 'офлайн'}</span>
               </span>
             )}
-            {isAdmin() && <AdminBell />}
+            <Bell />
             <button
               className="w-11 h-11 grid place-items-center rounded-full text-muted hover:text-ink"
               onClick={() => updateProfile({ theme: nextTheme(theme) })}

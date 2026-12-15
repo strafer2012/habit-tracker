@@ -245,6 +245,32 @@ step('выключение чата флагом убрало вкладку у 
 await A.p.getByRole('switch', { name: /Общий чат/ }).click();
 await B.p.getByRole('link', { name: /Чат/ }).waitFor({ timeout: 15000 });
 
+// ---------- «Взять себе» чужую публичную привычку ----------
+await A.p.goto(`${BASE}#/habits`);
+await A.p.getByRole('button', { name: /Йога/ }).first().click();
+await A.p.getByRole('switch', { name: /Публичная привычка/ }).click();
+await A.p.getByRole('button', { name: 'Сохранить' }).click();
+await A.p.getByText(/публичная/).first().waitFor();
+await B.p.goto(`${BASE}#/rating`);
+await B.p.getByText('Александр').first().click();
+await B.p.getByRole('dialog').getByRole('button', { name: /Йога/ }).click();
+await B.p.getByRole('dialog').getByText(/Привычка участника/).waitFor();
+await B.p.getByRole('dialog').getByRole('button', { name: 'Голова' }).click();
+await B.p.screenshot({ path: `${OUT}/take-habit-390.png` });
+await B.p.getByRole('button', { name: 'Взять себе' }).click();
+await B.p.getByText(/«Йога» теперь у тебя/).waitFor();
+await B.p.getByRole('dialog').getByText(/у тебя/).first().waitFor();
+await B.p.keyboard.press('Escape');
+await B.p.goto(`${BASE}#/habits`);
+await B.p.getByText('↪ Александр').waitFor();
+await B.p.screenshot({ path: `${OUT}/habits-copied-390.png` });
+// Админ уже в приложении: уведомление прилетает без перезагрузки
+await A.p.getByRole('button', { name: /Уведомления/ }).click();
+await A.p.getByText('Боб теперь тоже делает твою привычку «Йога»').waitFor({ timeout: 15000 });
+await A.p.screenshot({ path: `${OUT}/bell-390.png` });
+await A.p.keyboard.press('Escape');
+step('участник взял себе публичную привычку, у автора — уведомление в колокольчике');
+
 await browser.close();
 if (errors.length) {
   console.log('Ошибки в консоли браузера:\n' + [...new Set(errors)].join('\n'));

@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { supabase, errText } from '../../lib/supabase';
-import { useStore, updateProfile } from '../../lib/store';
-import { Avatar, Screen, Segmented, Sheet } from '../../lib/ui';
-import { IconFlame } from '../../lib/icons';
+import { useStore, updateProfile, copyHabit } from '../../lib/store';
+import { Avatar, Screen, Segmented, Sheet, toast } from '../../lib/ui';
+import { IconCheck, IconFlame, IconLeft, IconRight } from '../../lib/icons';
+import { scheduleLabel } from '../../lib/schedule';
+import { plural } from '../../lib/dates';
+import type { ScheduleType } from '../../lib/types';
+import { allCategories } from '../habits/categories';
+import { CategoryPicker, ScheduleFields } from '../habits/HabitFields';
 import { applyLite, person, usePeopleVersion } from '../../lib/people';
 
 type Period = 'week' | 'month' | 'all';
@@ -96,11 +101,25 @@ function LbRow({ r, unit, onOpen }: { r: Row; unit: string; onOpen: () => void }
   );
 }
 
+interface PubHabit {
+  id: string; title: string; category: string; schedule_type: ScheduleType; weekdays: number[];
+  times_per_week: number | null; current_streak: number; best_streak: number;
+}
+
+const norm = (t: string) => t.trim().toLowerCase();
+const unit = (h: PubHabit) => (h.schedule_type === 'times_per_week' ? 'нед' : 'дн');
+
 function PublicCard({ row, onClose }: { row: Row; onClose: () => void }) {
-  const [habits, setHabits] = useState<{ title: string; current_streak: number; best_streak: number }[] | null>(null);
+  const s = useStore();
+  const [habits, setHabits] = useState<PubHabit[] | null>(null);
+  const [pick, setPick] = useState<PubHabit | null>(null);
   useEffect(() => {
-    supabase.rpc('public_habits', { uid: row.user_id }).then(({ data }) => setHabits(data ?? []));
+    supabase.rpc('public_habits', { uid: row.user_id }).then(({ data }) => setHabits((data as PubHabit[]) ?? []));
   }, [row.user_id]);
+  const mine = new Set(s.habits.filter((h) => !h.archived_at).map((h) => norm(h.title)));
+  const canTake = !row.is_me;
+
+  if (pick) return <TakeHabit habit={pick} author={row.nickname} onBack={() => setPick(null)} onClose={onClose} />;
   return (
     <Sheet open onClose={onClose} title={row.nickname}>
       <div className="flex items-center gap-4 mb-5">
@@ -110,17 +129,76 @@ function PublicCard({ row, onClose }: { row: Row; onClose: () => void }) {
           {row.level != null && <div className="font-bold">уровень {row.level}</div>}
         </div>
       </div>
-      <div className="font-bold mb-2">Публичные привычки</div>
+      <div className="font-bold mb-1">Публичные привычки</div>
+      {canTake && !!habits?.length && <p className="text-xs text-muted mb-3">Нажми на привычку, чтобы взять её себе.</p>}
       {habits === null && <div className="text-muted">Загрузка…</div>}
       {habits?.length === 0 && <div className="text-muted">Нет публичных привычек.</div>}
       <div className="flex flex-col gap-2">
-        {habits?.map((h) => (
-          <div key={h.title} className="card px-4 py-3 flex justify-between gap-3">
-            <span className="min-w-0 break-words">{h.title}</span>
-            <span className="shrink-0 flex items-center gap-1 font-bold text-goldink"><IconFlame size={16} />{h.current_streak}<span className="text-muted text-xs font-normal">/ {h.best_streak}</span></span>
-          </div>
-        ))}
+        {habits?.map((h) => {
+          const have = canTake && mine.has(norm(h.title));
+          const inner = (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words font-semibold">{h.title}</span>
+                <span className="block text-xs text-muted mt-0.5">{h.category} · {scheduleLabel(h)}</span>
+              </span>
+              <span className="shrink-0 flex items-center gap-1 font-bold text-goldink">
+                <IconFlame size={16} />{h.current_streak}<span className="text-muted text-xs font-normal">/ {h.best_streak} {unit(h)}</span>
+              </span>
+              {canTake && (have
+                ? <span className="shrink-0 text-xs font-semibold text-muted flex items-center gap-1"><IconCheck size={14} />у тебя</span>
+                : <IconRight size={18} className="shrink-0 text-muted" />)}
+            </>
+          );
+          return canTake && !have
+            ? <button key={h.id} className="card px-4 py-3 flex items-center gap-3 text-left w-full active:scale-[0.99] transition" onClick={() => setPick(h)}>{inner}</button>
+            : <div key={h.id} className="card px-4 py-3 flex items-center gap-3">{inner}</div>;
+        })}
       </div>
     </Sheet>
   );
 }
+
+/** Окно «Взять себе»: название, серия автора, группа и расписание под себя */
+function TakeHabit({ habit, author, onBack, onClose }: { habit: PubHabit; author: string; onBack: () => void; onClose: () => void }) {
+  const s = useStore();
+  const [category, setCategory] = useState(habit.category);
+  const [newCat, setNewCat] = useState('');
+  const [type, setType] = useState<ScheduleType>(habit.schedule_type);
+  const [weekdays, setWeekdays] = useState<number[]>(habit.weekdays?.length ? habit.weekdays : [1, 3, 5]);
+  const [times, setTimes] = useState(habit.times_per_week ?? 3);
+  const [busy, setBusy] = useState(false);
+  const cats = [...new Set([...allCategories(s.habits), habit.category])];
+
+  async function take() {
+    if (type === 'weekdays' && weekdays.length === 0) return toast('Выбери хотя бы один день недели');
+    const cat = (newCat.trim() || category).slice(0, 30);
+    setBusy(true);
+    const h = await copyHabit(habit.id, { category: cat, schedule_type: type, weekdays, times_per_week: times });
+    setBusy(false);
+    if (h) { toast(`«${h.title}» теперь у тебя — в группе «${h.category}»`); onBack(); }
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={
+      <button className="flex items-center gap-1 -ml-1 text-muted text-base font-semibold" onClick={onBack} aria-label="Назад к участнику">
+        <IconLeft size={20} />{author}
+      </button>
+    }>
+      <div className="text-sm text-muted">Привычка участника <b className="text-ink">{author}</b></div>
+      <h3 className="text-2xl font-extrabold leading-tight mt-1 mb-1.5 break-words">{habit.title}</h3>
+      <div className="flex items-center gap-1 font-bold text-goldink mb-5">
+        <IconFlame size={18} />
+        {habit.current_streak > 0
+          ? <>Серия автора: {habit.current_streak} {habit.schedule_type === 'times_per_week' ? plural(habit.current_streak, 'неделя', 'недели', 'недель') : plural(habit.current_streak, 'день', 'дня', 'дней')} подряд</>
+          : <>Серия автора только начинается</>}
+      </div>
+      <CategoryPicker cats={cats} category={category} setCategory={setCategory} newCat={newCat} setNewCat={setNewCat} />
+      <ScheduleFields type={type} setType={setType} weekdays={weekdays} setWeekdays={setWeekdays} times={times} setTimes={setTimes} />
+      <p className="text-xs text-muted mb-4">Серия начнётся с сегодняшнего дня. Заметки автора не переносятся, а {author} получит уведомление, что ты взял(а) привычку.</p>
+      <button className="btn-gold w-full mb-3" disabled={busy} onClick={take}>Взять себе</button>
+      <button className="btn-ghost w-full" onClick={onBack}>Отмена</button>
+    </Sheet>
+  );
+}
+

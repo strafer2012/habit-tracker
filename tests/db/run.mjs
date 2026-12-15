@@ -226,6 +226,65 @@ await test('названия привычек скрыты, пока привы�
   assert.equal(ph[0].title, 'Приседания');
 });
 
+console.log('Копирование привычек');
+let cCopy;
+await test('публичные привычки отдают группу и расписание, «N в неделю» — с серией в неделях', async () => {
+  const w = ok(await B.from('habits').insert({ title: 'Бассейн', category: 'Спорт', schedule_type: 'times_per_week',
+    times_per_week: 1, start_date: addDays(today, -21), is_public: true, sort_order: 50 }).select().single());
+  for (const d of [-7, -14]) ok(await B.from('habit_logs').insert({ user_id: bId, habit_id: w.id, date: addDays(today, d), done: true }));
+  const ph = ok(await C.rpc('public_habits', { uid: bId }));
+  const sq = ph.find((x) => x.title === 'Приседания');
+  assert.equal(sq.id, bHabit);
+  assert.equal(sq.category, 'Тело');
+  assert.equal(sq.schedule_type, 'daily');
+  const pool = ph.find((x) => x.title === 'Бассейн');
+  assert.ok(pool, 'привычка «N раз в неделю» видна');
+  assert.equal(pool.times_per_week, 1);
+  assert.equal(pool.current_streak, 2);
+});
+await test('«Взять себе»: копия с выбранной группой и расписанием, без заметки и серии', async () => {
+  ok(await B.from('habits').update({ note: 'личная заметка' }).eq('id', bHabit));
+  cCopy = ok(await C.rpc('copy_habit', { src: bHabit, p_category: 'Голова', p_schedule_type: 'weekdays', p_weekdays: [1, 3], p_times: null }));
+  assert.equal(cCopy.title, 'Приседания');
+  assert.equal(cCopy.category, 'Голова');
+  assert.equal(cCopy.schedule_type, 'weekdays');
+  assert.deepEqual(cCopy.weekdays, [1, 3]);
+  assert.equal(cCopy.note, null);
+  assert.equal(cCopy.is_public, false);
+  assert.equal(cCopy.copied_from, bId);
+  assert.equal(cCopy.start_date, today);
+  const mine = ok(await C.from('habits').select('id, copied_from').eq('id', cCopy.id));
+  assert.equal(mine[0].copied_from, bId);
+});
+await test('повторно ту же привычку взять нельзя', async () => {
+  const r = await C.rpc('copy_habit', { src: bHabit, p_category: null, p_schedule_type: null, p_weekdays: null, p_times: null });
+  assert.match(r.error?.message ?? '', /уже есть/);
+});
+await test('автору приходит уведомление, другим его не видно', async () => {
+  const nb = ok(await B.from('user_notifications').select('kind, text, actor_id'));
+  assert.equal(nb.length, 1);
+  assert.equal(nb[0].kind, 'habit_copied');
+  assert.match(nb[0].text, /^Cat.* теперь тоже делает твою привычку «Приседания»$/);
+  assert.equal(ok(await C.from('user_notifications').select('id')).length, 0);
+  assert.equal(ok(await A.from('user_notifications').select('id')).length, 0, 'даже админ не видит чужие');
+  bad(await C.from('user_notifications').insert({ user_id: bId, kind: 'habit_copied', text: 'фейк' }), 'писать уведомления нельзя');
+});
+await test('нельзя взять скрытую, свою или несуществующую привычку', async () => {
+  const priv = ok(await B.from('habits').insert({ title: 'Секрет', category: 'Тело', sort_order: 60 }).select().single());
+  assert.ok((await C.rpc('copy_habit', { src: priv.id, p_category: null, p_schedule_type: null, p_weekdays: null, p_times: null })).error);
+  assert.match((await B.rpc('copy_habit', { src: bHabit, p_category: null, p_schedule_type: null, p_weekdays: null, p_times: null })).error?.message ?? '', /твоя/);
+  assert.ok((await C.rpc('copy_habit', { src: '00000000-0000-0000-0000-000000000000', p_category: null, p_schedule_type: null, p_weekdays: null, p_times: null })).error);
+});
+await test('пометку «взята у…» нельзя подделать', async () => {
+  bad(await C.from('habits').insert({ title: 'Фейк', category: 'Тело', copied_from: aId }).select(), 'insert copied_from');
+  bad(await C.from('habits').update({ copied_from: aId }).eq('id', cCopy.id).select(), 'update copied_from');
+  const h = ok(await C.from('habits').select('copied_from').eq('id', cCopy.id).single());
+  assert.equal(h.copied_from, bId);
+});
+await test('свою копию можно спокойно менять и архивировать', async () => {
+  ok(await C.from('habits').update({ title: 'Приседания 50', archived_at: today }).eq('id', cCopy.id));
+});
+
 console.log('Чат');
 let msgId;
 await test('сообщение приходит другим участникам в реальном времени', async () => {
@@ -330,9 +389,9 @@ await test('участник не может создавать уведомле
 });
 await test('админ отмечает уведомления прочитанными', async () => {
   const t = new Date().toISOString();
-  ok(await A.from('settings').update({ admin_read_at: t }).eq('user_id', aId));
-  const st = ok(await A.from('settings').select('admin_read_at').single());
-  assert.equal(Date.parse(st.admin_read_at), Date.parse(t));
+  ok(await A.from('settings').update({ notes_read_at: t }).eq('user_id', aId));
+  const st = ok(await A.from('settings').select('notes_read_at').single());
+  assert.equal(Date.parse(st.notes_read_at), Date.parse(t));
 });
 
 console.log('Фильтр чата');

@@ -18,7 +18,7 @@ export function isScheduled(h: Habit, d: ISODate): boolean {
   return false;
 }
 
-export function scheduleLabel(h: Habit): string {
+export function scheduleLabel(h: Pick<Habit, 'schedule_type' | 'weekdays' | 'times_per_week'>): string {
   if (h.schedule_type === 'daily') return 'Каждый день';
   if (h.schedule_type === 'weekdays') {
     const names = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];

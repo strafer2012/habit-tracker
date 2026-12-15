@@ -17,6 +17,7 @@ export interface Habit {
   pause_from: ISODate | null;
   pause_to: ISODate | null;
   is_public: boolean;
+  copied_from?: string | null; // у кого взята («Взять себе»), ставит только сервер
   created_at?: string;
 }
 
@@ -47,7 +48,7 @@ export interface Settings {
   soft_streak: boolean;
   auto_posts: boolean;
   chat_read_at: string;
-  admin_read_at?: string;
+  notes_read_at?: string;
 }
 
 export interface Summary {

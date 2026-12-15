@@ -219,6 +219,7 @@ export async function saveHabit(h: Partial<Habit> & { id?: string }): Promise<Ha
   const { id, ...patch } = h;
   delete (patch as Partial<Habit>).user_id;
   delete (patch as Partial<Habit>).created_at;
+  delete (patch as Partial<Habit>).copied_from;
   const q = id
     ? supabase.from('habits').update(patch).eq('id', id).select().single()
     : supabase.from('habits').insert({ ...patch, user_id: state.userId }).select().single();
@@ -228,6 +229,22 @@ export async function saveHabit(h: Partial<Habit> & { id?: string }): Promise<Ha
   set({ habits });
   saveCache();
   return data as Habit;
+}
+
+/** «Взять себе» чужую публичную привычку: копию создаёт сервер, автору уходит уведомление */
+export async function copyHabit(src: string, p: {
+  category: string; schedule_type: Habit['schedule_type']; weekdays: number[]; times_per_week: number | null;
+}): Promise<Habit | null> {
+  const { data, error } = await supabase.rpc('copy_habit', {
+    src, p_category: p.category, p_schedule_type: p.schedule_type,
+    p_weekdays: p.schedule_type === 'weekdays' ? [...p.weekdays].sort() : [],
+    p_times: p.schedule_type === 'times_per_week' ? p.times_per_week : null,
+  });
+  if (error) { toast(errText(error)); return null; }
+  const h = data as Habit;
+  set({ habits: [...state.habits, h] });
+  saveCache();
+  return h;
 }
 
 export async function reorder(ids: string[]) {
