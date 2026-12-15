@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useStore, flagOn } from '../../lib/store';
+import { PointsHelp } from './PointsHelp';
 import { IconFlame } from '../../lib/icons';
 import { ProgressBar } from '../../lib/ui';
 import { plural } from '../../lib/dates';
@@ -6,11 +8,14 @@ import { plural } from '../../lib/dates';
 /** Уровень, очки за сегодня и серия идеальных дней. Данные считает сервер (my_summary). */
 export function SummaryCard() {
   const { summary } = useStore();
+  const [help, setHelp] = useState(false);
   if (!flagOn('xp') || !summary) return null;
   const inLevel = summary.xp_total - summary.level_floor;
   const need = summary.level_next - summary.level_floor;
   return (
-    <div className="card p-4 mb-5">
+    <>
+    <button type="button" className="card p-4 mb-5 w-full text-left block active:scale-[0.99] transition" onClick={() => setHelp(true)}
+      aria-label="Уровень и очки. Как набираются очки">
       <div className="grid grid-cols-3 gap-2 text-center mb-4">
         <Stat value={`+${summary.xp_today}`} label="очков сегодня" gold />
         <Stat value={summary.win_current} label={`${plural(summary.win_current, 'идеальный день', 'идеальных дня', 'идеальных дней')} подряд`} icon />
@@ -21,7 +26,10 @@ export function SummaryCard() {
         <span className="text-muted tabular-nums">{inLevel} / {need} XP</span>
       </div>
       <ProgressBar value={inLevel} max={need} />
-    </div>
+      <div className="text-xs text-muted text-center mt-3">Как набираются очки ›</div>
+    </button>
+    {help && <PointsHelp onClose={() => setHelp(false)} />}
+    </>
   );
 }
 

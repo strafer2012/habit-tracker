@@ -271,6 +271,15 @@ await A.p.screenshot({ path: `${OUT}/bell-390.png` });
 await A.p.keyboard.press('Escape');
 step('участник взял себе публичную привычку, у автора — уведомление в колокольчике');
 
+// ---------- «Как набираются очки» ----------
+await A.p.goto(`${BASE}#/today`);
+await A.p.getByRole('button', { name: /Как набираются очки/ }).click();
+await A.p.getByRole('dialog').getByText(/ты здесь/).waitFor();
+await A.p.getByRole('dialog').getByText('Идеальный день — выполнено всё, что запланировано на сегодня').waitFor();
+await A.p.screenshot({ path: `${OUT}/points-help-390.png` });
+await A.p.getByRole('button', { name: 'Понятно' }).click();
+step('справка «Как набираются очки» открывается с карточки уровня');
+
 await browser.close();
 if (errors.length) {
   console.log('Ошибки в консоли браузера:\n' + [...new Set(errors)].join('\n'));
