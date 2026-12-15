@@ -215,7 +215,7 @@ export function ChatScreen() {
               {newDay && <div className="text-center text-xs text-muted my-3">{new Date(m.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</div>}
               {m.kind === 'system' ? (
                 <div className="text-center my-2">
-                  <span className="inline-block text-sm text-goldink bg-gold/10 border border-gold/30 rounded-full px-4 py-2">{m.text}</span>
+                  <span className="inline-block text-sm text-goldink bg-sel/10 border border-sel/30 rounded-full px-4 py-2">{m.text}</span>
                 </div>
               ) : (
                 <div className={`flex gap-2 ${own ? 'justify-end' : 'justify-start'} ${showHead ? 'mt-2' : ''}`}>
@@ -225,10 +225,10 @@ export function ChatScreen() {
                     <button
                       onClick={() => !m.deleted_at && setMenu(m)}
                       className={`text-left rounded-2xl px-3.5 py-2 break-words whitespace-pre-wrap max-w-full
-                        ${m.deleted_at ? 'italic text-muted bg-surface border border-line/60' : own ? 'bg-gold/20 border border-gold/30' : 'bg-surface border border-line/60'}`}
+                        ${m.deleted_at ? 'italic text-muted bg-surface border border-line/60' : own ? 'bg-sel/20 border border-sel/30' : 'bg-surface border border-line/60'}`}
                     >
                       {quoted && !m.deleted_at && (
-                        <span className="block border-l-2 border-gold pl-2 mb-1 text-xs text-muted line-clamp-2">
+                        <span className="block border-l-2 border-sel pl-2 mb-1 text-xs text-muted line-clamp-2">
                           <b>{name(quoted.user_id)}:</b> {quoted.deleted_at ? 'сообщение удалено' : quoted.text}
                         </span>
                       )}
@@ -261,10 +261,10 @@ export function ChatScreen() {
       </div>
 
       {/* поле ввода */}
-      <div className="fixed inset-x-0 z-30 bg-bg/95 backdrop-blur border-t border-line/60" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
+      <div className="fixed inset-x-0 z-30 bg-nav backdrop-blur border-t border-line" style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
         <div className="max-w-xl mx-auto px-3 py-2">
           {status?.warn_id && (
-            <div className="card border-gold/60 p-3 mb-2" role="alert">
+            <div className="card border-sel/60 p-3 mb-2" role="alert">
               <div className="font-bold mb-1">Предупреждение от админа</div>
               {status.warn_reason && <p className="text-sm mb-1">Причина: {status.warn_reason}</p>}
               <p className="text-xs text-muted mb-2">Давай общаться уважительно — иначе писать в чат станет нельзя.</p>
@@ -318,7 +318,7 @@ export function ChatScreen() {
               {EMOJIS.map((e) => {
                 const mine = reactions.some((r) => r.message_id === menu.id && r.user_id === me && r.emoji === e);
                 return (
-                  <button key={e} className={`flex-1 h-14 rounded-2xl text-2xl ${mine ? 'bg-gold/20 border border-gold/50' : 'bg-surface2'}`}
+                  <button key={e} className={`flex-1 h-14 rounded-2xl text-2xl ${mine ? 'bg-sel/20 border border-sel/50' : 'bg-surface2'}`}
                     onClick={() => { void react(menu, e); setMenu(null); }} aria-pressed={mine}>{e}</button>
                 );
               })}
@@ -367,7 +367,7 @@ function ReactionChip({ emoji, n, mine, onTap, onLong }: { emoji: string; n: num
   const long = useRef(false);
   return (
     <button
-      className={`h-8 px-2.5 rounded-full text-sm flex items-center gap-1 border select-none ${mine ? 'bg-gold/20 border-gold/50' : 'bg-surface2 border-transparent'}`}
+      className={`h-8 px-2.5 rounded-full text-sm flex items-center gap-1 border select-none ${mine ? 'bg-sel/20 border-sel/50' : 'bg-surface2 border-transparent'}`}
       onPointerDown={() => { long.current = false; timer.current = setTimeout(() => { long.current = true; onLong(); }, 450); }}
       onPointerUp={() => clearTimeout(timer.current)}
       onPointerLeave={() => clearTimeout(timer.current)}

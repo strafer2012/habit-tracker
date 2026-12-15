@@ -98,7 +98,7 @@ export function LoginScreen() {
               </Field>
             </>
           )}
-          {error && <div className="text-red-400 text-sm mb-4" role="alert">{error}</div>}
+          {error && <div className="text-danger text-sm mb-4" role="alert">{error}</div>}
           {info && <div className="text-goldink text-sm mb-4">{info}</div>}
           <button className="btn-gold w-full text-base" disabled={busy}>
             {busy ? 'Подождите…' : mode === 'login' ? 'Войти' : mode === 'forgot' ? 'Прислать ссылку' : 'Зарегистрироваться'}

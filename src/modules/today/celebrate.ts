@@ -1,7 +1,7 @@
 // Праздник за идеальный день: конфетти на canvas без внешних библиотек (~3 с).
 // Если в системе включено «уменьшить движение» — конфетти не показываем.
 
-const COLORS = ['#f6d27a', '#d9a640', '#d29a32', '#fff4d6', '#ffffff', '#ffb347', '#e8c063'];
+const COLORS = ['#f6d27a', '#d9a640', '#d29a32', '#e8c063', '#6fcf97', '#d4e3da', '#ffffff'];
 
 interface Piece {
   x: number; y: number; vx: number; vy: number;

@@ -72,7 +72,7 @@ function Shell() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="sticky top-0 z-30 bg-bg/90 backdrop-blur pt-safe">
+      <header className="sticky top-0 z-30 bg-bg/60 backdrop-blur-md pt-safe">
         <div className="max-w-xl mx-auto w-full flex items-center justify-between px-4 h-14">
           <a href="#/today" className="flex items-center h-[34px] min-w-0" aria-label="Формула Дисциплины — на главную">
             <span className="block rounded-[8px] shadow-[0_0_14px_rgba(217,166,64,0.35)]"><Logo size={34} /></span>
@@ -110,7 +110,7 @@ function Shell() {
         <Suspense fallback={<div className="p-6 text-muted">Загрузка…</div>}>{screens[route]}</Suspense>
       </main>
 
-      <nav className="fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur border-t border-line/60 pb-safe">
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-nav backdrop-blur border-t border-line pb-safe">
         <div className="max-w-xl mx-auto flex">
           {tabs.map((t) => {
             const active = route === t.route;
@@ -119,7 +119,7 @@ function Shell() {
                 key={t.route}
                 href={`#/${t.route}`}
                 className={`relative flex-1 min-w-0 overflow-hidden flex flex-col items-center justify-center gap-1 h-[64px] text-[10px] min-[380px]:text-[10.5px] font-semibold tracking-tight
-                  ${active ? 'text-goldink' : 'text-muted'}`}
+                  ${active ? 'text-goldink font-bold' : 'text-muted'}`}
                 aria-current={active ? 'page' : undefined}
               >
                 {t.icon}

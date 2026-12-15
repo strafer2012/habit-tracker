@@ -4,31 +4,54 @@
 
 :root,
 [data-theme='dark'] {
-  --bg: 11 11 13;          /* #0b0b0d */
-  --surface: 22 22 26;
-  --surface2: 32 32 38;
-  --line: 44 44 52;
+  /* «Тёмный изумруд + золото». Цвета — тройки RGB для Tailwind (rgb(var(--x) / a)). */
+  --bg: 11 42 31;              /* #0b2a1f — сплошной цвет там, где нужна непрозрачность */
+  --app-bg: radial-gradient(ellipse 85% 60% at 50% 30%, #14503a 0%, #0b2a1f 58%, #071510 100%);
+  --surface: 255 255 255;  --surface-a: 0.065;   /* карточки — стекло поверх градиента */
+  --surface2: 255 255 255; --surface2-a: 0.09;   /* поля, чипы, второстепенные кнопки */
+  --line: 255 255 255;     --line-a: 0.11;
+  --panel: 13 51 38;           /* #0d3326 — непрозрачные окна (листы снизу) */
+  --nav: 7 21 16;          --nav-a: 0.92;        /* #071510 */
+  --backdrop: 7 21 16;
+  --card-shadow: none;
   --ink: 255 255 255;
-  --muted: 160 160 170;
-  --gold: 217 166 64;      /* #d9a640 */
-  --goldink: 230 184 90;   /* золотой текст на тёмном */
-  --on-gold: 26 18 6;
-  --grad-from: #f6d27a;
+  --muted: 159 188 173;        /* #9fbcad */
+  --soft: 212 227 218;         /* #d4e3da */
+  --gold: 217 166 64;          /* #d9a640 */
+  --goldink: 217 166 64;
+  --on-gold: 22 18 10;         /* #16120a */
+  --grad-from: #f6d27a;        /* главная заливка: золотой градиент */
   --grad-to: #d29a32;
+  --fill: 217 166 64;          /* интенсивность в календаре */
+  --sel: 217 166 64;           /* выделение (чипы, фокус, «я» в рейтинге) */
+  --done: 111 207 151;         /* #6fcf97 */
+  --on-done: 8 23 15;          /* #08170f */
+  --danger: 229 115 106;       /* #e5736a */
   color-scheme: dark;
 }
 [data-theme='light'] {
-  --bg: 250 247 240;       /* #faf7f0 */
-  --surface: 255 255 255;
-  --surface2: 242 237 226;
-  --line: 228 220 204;
-  --ink: 26 23 18;
-  --muted: 104 96 84;      /* контраст на фоне ≥ 5:1 */
-  --gold: 184 128 31;      /* #b8801f */
-  --goldink: 133 89 14;    /* золотой текст на светлом, контраст ≥ 4.5:1 */
-  --on-gold: 26 18 6;
-  --grad-from: #f1c45f;
-  --grad-to: #b8801f;
+  --bg: 244 248 245;           /* #f4f8f5 */
+  --app-bg: linear-gradient(180deg, #e6f0ea 0%, #f4f8f5 420px);
+  --surface: 255 255 255;  --surface-a: 1;
+  --surface2: 236 243 239; --surface2-a: 1;      /* #ecf3ef */
+  --line: 213 227 218;     --line-a: 1;          /* #d5e3da */
+  --panel: 255 255 255;
+  --nav: 255 255 255;      --nav-a: 1;
+  --backdrop: 11 42 31;
+  --card-shadow: 0 2px 10px rgba(11, 42, 31, 0.06);
+  --ink: 11 42 31;             /* #0b2a1f */
+  --muted: 91 117 104;         /* #5b7568 */
+  --soft: 91 117 104;
+  --gold: 185 133 36;          /* #b98524 — золото на светлом только такое */
+  --goldink: 185 133 36;
+  --on-gold: 255 255 255;      /* главная заливка в светлой — изумруд, текст белый */
+  --grad-from: #1b6247;
+  --grad-to: #14503a;
+  --fill: 20 80 58;            /* #14503a */
+  --sel: 20 80 58;
+  --done: 20 80 58;
+  --on-done: 255 255 255;
+  --danger: 197 80 70;         /* приглушённый красный, читаемый на светлом */
   color-scheme: light;
 }
 
@@ -39,20 +62,29 @@ body {
   overscroll-behavior-y: none;
   overflow-x: hidden;
 }
+/* Фон приложения: неподвижный градиент под всем содержимым (на iOS background-attachment: fixed не работает) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--app-bg);
+  pointer-events: none;
+}
 button { touch-action: manipulation; }
 input, textarea, select { font-size: 16px; } /* без автозума на iOS */
 
 @layer components {
   .gold-grad { background-image: linear-gradient(135deg, var(--grad-from), var(--grad-to)); }
-  .card { @apply bg-surface rounded-2xl border border-line/60; }
+  .card { @apply bg-surface rounded-2xl border border-line; box-shadow: var(--card-shadow); }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 min-h-[48px] font-semibold transition active:scale-[0.98] disabled:opacity-50; }
   .btn-gold { @apply btn gold-grad text-onGold; }
-  .btn-ghost { @apply btn bg-surface2 text-ink; }
-  .btn-danger { @apply btn bg-surface2 text-red-400; }
-  .input { @apply w-full rounded-xl bg-surface2 border border-line px-4 min-h-[48px] text-ink placeholder:text-muted outline-none focus:border-gold; }
+  .btn-ghost { @apply btn bg-surface2 text-ink border border-line; }
+  .btn-danger { @apply btn bg-surface2 text-danger; }
+  .input { @apply w-full rounded-xl bg-surface2 border border-line px-4 min-h-[48px] text-ink placeholder:text-muted outline-none focus:border-sel; }
   .label { @apply block text-sm text-muted mb-1.5; }
   .chip { @apply inline-flex items-center rounded-full px-3 min-h-[36px] text-sm font-medium bg-surface2 text-muted border border-transparent; }
-  .chip-on { @apply bg-gold/15 text-goldink border-gold/50; }
+  .chip-on { @apply bg-sel/15 text-sel border-sel/50; }
   .pt-safe { padding-top: env(safe-area-inset-top); }
   .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
   .h1 { @apply text-[28px] leading-tight font-extrabold tracking-tight; }

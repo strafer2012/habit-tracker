@@ -59,7 +59,7 @@ export function LeaderboardScreen() {
         )}
       </div>
 
-      {error && <div className="text-red-400">{error}</div>}
+      {error && <div className="text-danger">{error}</div>}
       {!rows && !error && <div className="text-muted">Загрузка…</div>}
       {rows && rows.length === 0 && <div className="text-muted">Пока никого нет.</div>}
 
@@ -84,7 +84,7 @@ function LbRow({ r, unit, onOpen }: { r: Row; unit: string; onOpen: () => void }
   return (
     <button onClick={onOpen}
       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl border text-left min-h-[60px]
-        ${r.is_me ? 'bg-gold/10 border-gold/50' : 'bg-surface border-line/60'}`}>
+        ${r.is_me ? 'bg-sel/10 border-sel/50' : 'bg-surface border-line'}`}>
       <span className="w-8 text-center font-bold tabular-nums text-muted shrink-0">{medal ?? r.rank}</span>
       <Avatar value={person(r.user_id)?.avatar} size={38} />
       <span className="flex-1 min-w-0">

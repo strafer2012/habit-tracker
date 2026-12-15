@@ -44,7 +44,7 @@ export function HabitsScreen() {
       )}
       {groups.map(([cat, list]) => (
         <section key={cat} className="mb-6">
-          <h2 className="font-bold mb-2 px-1">{cat}</h2>
+          <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-goldink mb-2 px-1 min-h-[24px] flex items-end">{cat}</h2>
           <DragList items={list} onMove={(a, b) => move(list, a, b)} onOpen={setEditing} />
         </section>
       ))}
@@ -101,7 +101,7 @@ function DragList({ items, onMove, onOpen }: { items: Habit[]; onMove: (from: nu
         return (
           <div
             key={h.id}
-            className={`card flex items-center gap-1 pr-1 transition-transform ${isDragged ? 'z-10 relative shadow-xl border-gold/50 !transition-none' : ''}`}
+            className={`card flex items-center gap-1 pr-1 transition-transform ${isDragged ? 'z-10 relative shadow-xl border-sel/50 !transition-none' : ''}`}
             style={{ transform: `translateY(${isDragged ? drag!.dy : shift}px)` }}
           >
             <span

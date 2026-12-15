@@ -38,7 +38,7 @@ export function NewPasswordScreen({ email }: { email: string | null }) {
           <Field label="Ещё раз">
             <input className="input" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
           </Field>
-          {error && <div className="text-red-400 text-sm mb-4" role="alert">{error}</div>}
+          {error && <div className="text-danger text-sm mb-4" role="alert">{error}</div>}
           <button className="btn-gold w-full text-base" disabled={busy}>{busy ? 'Подождите…' : 'Сохранить и войти'}</button>
         </form>
         <button className="w-full text-center text-muted mt-6 min-h-[48px]" onClick={() => { endRecovery(); void supabase.auth.signOut(); }}>

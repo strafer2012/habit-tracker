@@ -73,7 +73,7 @@ export function TodayScreen() {
     <div className="px-4 pt-2 pb-6 max-w-xl mx-auto">
       {party && (
         <div className="fixed inset-0 z-[65] grid place-items-center pointer-events-none px-6" role="status" aria-live="polite">
-          <div className="celebrate-pop card px-7 py-6 text-center shadow-2xl border-gold/60">
+          <div className="celebrate-pop card px-7 py-6 text-center shadow-2xl border-sel/60">
             <div className="text-5xl mb-2">🔥</div>
             <div className="text-2xl font-extrabold">Красавчик!</div>
             <div className="text-muted mt-1">Всё на сегодня сделано</div>
@@ -104,7 +104,7 @@ export function TodayScreen() {
           <div className="text-2xl font-extrabold tabular-nums">
             {doneCount} <span className="text-muted font-semibold text-lg">из {planned.length}</span>
           </div>
-          <div className="text-muted text-sm">
+          <div className="text-goldink font-bold tabular-nums">
             {planned.length ? Math.round((doneCount / planned.length) * 100) : 0}%
           </div>
         </div>
@@ -165,7 +165,7 @@ function Group({ id, title, count, children, defaultCollapsed = false, muted = f
   return (
     <section className="mb-4">
       <button onClick={flip} className="w-full flex items-center justify-between min-h-[44px] px-1" aria-expanded={!collapsed}>
-        <span className={`font-bold ${muted ? 'text-muted' : ''}`}>{title}</span>
+        <span className={`text-xs font-bold uppercase tracking-[0.2em] ${muted ? 'text-muted' : 'text-goldink'}`}>{title}</span>
         <span className="flex items-center gap-2 text-muted text-sm">
           {count}
           <IconDown size={20} className={`transition ${collapsed ? '-rotate-90' : ''}`} />
@@ -184,14 +184,15 @@ function HabitRow({ habit, done, streak, onTap, extra, quiet, streakUnit }: {
       onClick={onTap}
       aria-pressed={done}
       className={`w-full min-h-[60px] flex items-center gap-3 px-4 py-2.5 rounded-2xl text-left transition active:scale-[0.99] border
-        ${done ? 'bg-gold/10 border-gold/40' : 'bg-surface border-line/60'} ${quiet && !done ? 'opacity-70' : ''}`}
+        bg-surface border-line ${quiet && !done ? 'opacity-70' : ''}`}
+      style={{ boxShadow: 'var(--card-shadow)' }}
     >
       <span className={`shrink-0 w-8 h-8 rounded-full grid place-items-center transition
-        ${done ? 'gold-grad text-onGold' : 'border-2 border-line'}`}>
+        ${done ? 'bg-done text-onDone' : 'border-2 border-muted/40'}`}>
         {done && <IconCheck size={20} strokeWidth={3} />}
       </span>
       <span className="flex-1 min-w-0">
-        <span className={`block font-semibold leading-snug break-words ${done ? '' : ''}`}>{habit.title}</span>
+        <span className={`block font-semibold leading-snug break-words ${done ? 'opacity-85' : ''}`}>{habit.title}</span>
         {extra && <span className="block text-xs text-muted mt-0.5">{extra}</span>}
       </span>
       {streak > 0 && (

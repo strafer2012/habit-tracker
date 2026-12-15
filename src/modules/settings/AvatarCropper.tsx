@@ -104,7 +104,7 @@ export function AvatarCropper({ file, onCancel, onSave }: {
             style={{ width: img.naturalWidth * view.s, height: img.naturalHeight * view.s, transform: `translate(${view.x}px, ${view.y}px)` }} />
         )}
         {/* затемнение вокруг круга */}
-        <div className="absolute inset-0 pointer-events-none rounded-full" style={{ boxShadow: '0 0 0 400px rgba(0,0,0,0.55)' }} />
+        <div className="absolute inset-0 pointer-events-none rounded-full" style={{ boxShadow: '0 0 0 400px rgba(7,21,16,0.6)' }} />
         <div className="absolute inset-0 pointer-events-none rounded-full border-2 border-white/80" />
       </div>
       <label className="flex items-center gap-3 mt-5 mb-5">

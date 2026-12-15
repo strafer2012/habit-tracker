@@ -70,7 +70,7 @@ export function AdminBell() {
         ) : (
           <ul className="flex flex-col gap-2">
             {items.map((n) => (
-              <li key={n.id} className={`card p-3 ${isNew(n, seenBefore) ? 'border-gold/70' : ''}`}>
+              <li key={n.id} className={`card p-3 ${isNew(n, seenBefore) ? 'border-sel/70' : ''}`}>
                 <div className="flex items-start gap-2">
                   {isNew(n, seenBefore) && <span className="mt-2 w-2 h-2 shrink-0 rounded-full bg-gold" aria-label="новое" />}
                   <div className="min-w-0">

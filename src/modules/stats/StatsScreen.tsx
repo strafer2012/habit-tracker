@@ -110,14 +110,14 @@ function BarChart({ series }: { series: { label: string; percent: number }[] }) 
         </linearGradient>
       </defs>
       {[0.5].map((g) => (
-        <line key={g} x1="0" x2={W} y1={H * (1 - g)} y2={H * (1 - g)} stroke="rgb(var(--line))" strokeDasharray="3 4" />
+        <line key={g} x1="0" x2={W} y1={H * (1 - g)} y2={H * (1 - g)} stroke="rgb(var(--line) / var(--line-a))" strokeDasharray="3 4" />
       ))}
       {series.map((s, i) => {
         const x = i * (bw + gap);
         const h = s.percent < 0 ? 0 : Math.max(2, (s.percent / 100) * H);
         return (
           <g key={i}>
-            <rect x={x} y={0} width={bw} height={H} rx={Math.min(4, bw / 2)} fill="rgb(var(--surface2))" />
+            <rect x={x} y={0} width={bw} height={H} rx={Math.min(4, bw / 2)} fill="rgb(var(--surface2) / var(--surface2-a))" />
             {s.percent >= 0 && <rect x={x} y={H - h} width={bw} height={h} rx={Math.min(4, bw / 2)} fill="url(#bar)"><title>{`${s.label}: ${s.percent}%`}</title></rect>}
             {showLabels && <text x={x + bw / 2} y={H + 14} textAnchor="middle" fontSize="10" fill="rgb(var(--muted))">{s.label}</text>}
           </g>

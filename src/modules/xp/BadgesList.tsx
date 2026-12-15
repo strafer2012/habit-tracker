@@ -24,7 +24,7 @@ export function BadgesList() {
       {badges.map((b) => {
         const has = mine.has(b.code);
         return (
-          <div key={b.code} className={`card p-3 text-center ${has ? 'border-gold/50' : 'opacity-50'}`} title={b.description}>
+          <div key={b.code} className={`card p-3 text-center ${has ? 'border-sel/50' : 'opacity-50'}`} title={b.description}>
             <div className={`text-2xl mb-1 ${has ? '' : 'grayscale'}`}>{b.icon}</div>
             <div className="text-xs font-semibold leading-tight">{b.title}</div>
           </div>

@@ -93,7 +93,7 @@ export function CalendarScreen({ param }: { param: string | null }) {
                   const p = r.done / r.planned;
                   label = `${r.done} из ${r.planned}`;
                   if (p > 0) {
-                    style = { backgroundColor: `rgb(var(--gold) / ${0.15 + p * 0.85})` };
+                    style = { backgroundColor: `rgb(var(--fill) / ${0.15 + p * 0.85})` };
                     cls = p >= 0.6 ? 'text-onGold font-bold' : 'text-ink font-semibold';
                   }
                 }
@@ -105,7 +105,7 @@ export function CalendarScreen({ param }: { param: string | null }) {
                 disabled={future}
                 onClick={() => setOpenDay(d)}
                 className={`aspect-square rounded-xl grid place-items-center text-sm tabular-nums disabled:opacity-30 ${cls}
-                  ${d === today ? 'ring-2 ring-gold ring-offset-2 ring-offset-surface' : ''}`}
+                  ${d === today ? 'ring-2 ring-sel ring-offset-2 ring-offset-surface' : ''}`}
                 style={style}
                 aria-label={`${d}${label ? ': ' + label : ''}`}
               >
@@ -117,7 +117,7 @@ export function CalendarScreen({ param }: { param: string | null }) {
         {!habit && (
           <div className="flex items-center justify-center gap-2 mt-4 text-[11px] text-muted">
             <span>меньше</span>
-            {[0.15, 0.4, 0.65, 1].map((a) => <span key={a} className="w-4 h-4 rounded" style={{ backgroundColor: `rgb(var(--gold) / ${a})` }} />)}
+            {[0.15, 0.4, 0.65, 1].map((a) => <span key={a} className="w-4 h-4 rounded" style={{ backgroundColor: `rgb(var(--fill) / ${a})` }} />)}
             <span>больше</span>
           </div>
         )}

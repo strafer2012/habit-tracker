@@ -26,7 +26,7 @@ export function DayEditor({ date, onClose }: { date: ISODate; onClose: () => voi
           const sched = isScheduled(h, date);
           return (
             <button key={h.id} onClick={() => toggle(h.id, date)} aria-pressed={d}
-              className={`w-full min-h-[56px] flex items-center gap-3 px-4 py-2 rounded-2xl text-left border ${d ? 'bg-gold/10 border-gold/40' : 'bg-surface2 border-transparent'}`}>
+              className={`w-full min-h-[56px] flex items-center gap-3 px-4 py-2 rounded-2xl text-left border ${d ? 'bg-sel/10 border-sel/40' : 'bg-surface2 border-transparent'}`}>
               <span className={`shrink-0 w-7 h-7 rounded-full grid place-items-center ${d ? 'gold-grad text-onGold' : 'border-2 border-line'}`}>
                 {d && <IconCheck size={18} strokeWidth={3} />}
               </span>

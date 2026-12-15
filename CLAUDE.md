@@ -64,6 +64,7 @@ npm run build           # tsc + сборка в dist/
 - Права ролей зафиксированы в `tests/db/privileges.json`; тест падает при любом новом праве anon/authenticated. Новая таблица/функция → осознанно выдать права в миграции и обновить снимок: `UPDATE_PRIVILEGES=1 npm run test:db`. Views — только `grant select` (view владельца postgres обходит RLS при записи!).
 - Аватары других участников — через `lib/people.ts` (кеш в localStorage, `avatar_v` = left(md5(avatar),8) из `public_profiles`/`leaderboard`); не выбирать `avatar` пачкой.
 - Иконки: после `scripts/make-icons.mjs` обязательно `python3 scripts/compress-icons.py`.
+- Цвета только через переменные тем в `src/index.css` (тройки RGB; у surface/surface2/line/nav своя прозрачность `--*-a`). `gold-grad`/`text-onGold` — «главная заливка»: золото в тёмной, изумруд в светлой. Тинты выделения — `sel` (не `bg-gold/..`), выполнено — `done`, ошибки — `danger`. Непрозрачные окна — `bg-panel`. Никаких #000/серых.
 - Серии/расписание существуют в SQL и TS; эталоны `tests/fixtures/*.json` проверяют обе стороны. Меняешь логику — перегенерируй эталоны из SQL.
 - Любой новый RPC: `security definer set search_path = public`, проверка `auth.uid()`/`is_admin()`, явный `grant execute ... to authenticated`; внутренние — `revoke execute ... from public, anon, authenticated`.
 

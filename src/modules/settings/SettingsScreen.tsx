@@ -104,7 +104,7 @@ export function SettingsScreen() {
       <Sheet open={avatarOpen} onClose={() => setAvatarOpen(false)} title="Аватар">
         <div className="grid grid-cols-5 gap-2 mb-4">
           {AVATARS.map((a) => (
-            <button key={a} className={`aspect-square rounded-2xl text-3xl ${p.avatar === a ? 'bg-gold/20 border border-gold/50' : 'bg-surface2'}`}
+            <button key={a} className={`aspect-square rounded-2xl text-3xl ${p.avatar === a ? 'bg-sel/20 border border-sel/50' : 'bg-surface2'}`}
               onClick={async () => { if (await updateProfile({ avatar: a })) setAvatarOpen(false); }}>{a}</button>
           ))}
         </div>

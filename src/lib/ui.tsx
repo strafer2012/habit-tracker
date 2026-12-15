@@ -79,9 +79,9 @@ export function Sheet({ open, onClose, title, children }: {
   // Портал в body: иначе предок с backdrop-filter (шапка) становится рамкой для position:fixed
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto bg-surface rounded-t-3xl sm:rounded-3xl border border-line/60 pb-safe">
-        <div className="sticky top-0 z-10 bg-surface flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+      <div className="absolute inset-0 bg-backdrop/70" onClick={onClose} />
+      <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto bg-panel rounded-t-3xl sm:rounded-3xl border border-line pb-safe">
+        <div className="sticky top-0 z-10 bg-panel flex items-center justify-between gap-3 px-5 pt-4 pb-3">
           <div className="h2 min-w-0 truncate">{title}</div>
           <button onClick={onClose} className="w-11 h-11 -mr-2 grid place-items-center text-muted rounded-full" aria-label="Закрыть">
             <IconClose />
