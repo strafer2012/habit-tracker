@@ -61,6 +61,10 @@ npm run build           # tsc + сборка в dist/
 - Фильтр чата: триггер `chat_filter` ставит `chat_messages.hidden_reason` ('mat' | 'link'); RLS `chat_select` показывает такие сообщения только автору и админу. Слова — таблица `chat_filter_words` (шаблоны `слово`, `корень*`, `*корень*`), нормализация — `chat_norm`.
 - Модерация чата (миграция ..._chat_moderation): `chat_rules` (антифлуд, правит админ), `chat_sanctions` (warn/mute/shadow, без грантов — только через RPC `admin_chat_*`, `chat_my_status`, `chat_ack_warning`). Проверки — в триггере `chat_guard`; в политиках использовать `me_chat_muted()`. Теневой мут = hidden_reason 'shadow', участнику не раскрывается. UI — `admin/ModerationSheet.tsx`.
 - Сброс пароля: `resetPasswordForEmail` (implicit flow — ссылка работает в любом браузере). Хеш `#…type=recovery` / `#error_code=` разбирается в `lib/supabase.ts` до роутера; режим «новый пароль» — `auth/recovery.ts` + `NewPasswordScreen`. SMTP (Gmail) и шаблоны в боевом проекте настраиваются в панели — см. docs/password-reset-setup.md; локально письма в Mailpit :54324 (не исключать mailpit при `supabase start`).
+- Права ролей зафиксированы в `tests/db/privileges.json`; тест падает при любом новом праве anon/authenticated. Новая таблица/функция → осознанно выдать права в миграции и обновить снимок: `UPDATE_PRIVILEGES=1 npm run test:db`. Views — только `grant select` (view владельца postgres обходит RLS при записи!).
+- Аватары других участников — через `lib/people.ts` (кеш в localStorage, `avatar_v` = left(md5(avatar),8) из `public_profiles`/`leaderboard`); не выбирать `avatar` пачкой.
+- Иконки: после `scripts/make-icons.mjs` обязательно `python3 scripts/compress-icons.py`.
+- Серии/расписание существуют в SQL и TS; эталоны `tests/fixtures/*.json` проверяют обе стороны. Меняешь логику — перегенерируй эталоны из SQL.
 - Любой новый RPC: `security definer set search_path = public`, проверка `auth.uid()`/`is_admin()`, явный `grant execute ... to authenticated`; внутренние — `revoke execute ... from public, anon, authenticated`.
 
 ## Как добавить модуль

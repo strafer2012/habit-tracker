@@ -1,6 +1,7 @@
 // Глобальное состояние приложения: данные пользователя, локальный кеш и офлайн-очередь.
 // Отметки применяются в интерфейсе сразу (оптимистично) и отправляются в фоне.
 import { useSyncExternalStore } from 'react';
+import { clearPeople } from './people';
 import { supabase, isNetworkError, errText } from './supabase';
 import { todayIn, type ISODate } from './dates';
 import type { Habit, Profile, Settings, Summary, Theme } from './types';
@@ -330,6 +331,7 @@ export function initStore() {
 }
 
 export async function signOut() {
+  clearPeople();
   if (state.pending.length) await flush();
   if (state.userId) {
     localStorage.removeItem(cacheKey(state.userId));

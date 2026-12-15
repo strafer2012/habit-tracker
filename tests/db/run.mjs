@@ -5,6 +5,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { execSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 function env() {
   if (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
@@ -199,7 +200,7 @@ await test('рейтинг показывает только участвующ�
   const lb = ok(await B.rpc('leaderboard', { period: 'week', metric: 'xp' }));
   assert.ok(lb.some((r) => r.user_id === bId && r.is_me));
   assert.ok(lb.some((r) => r.user_id === aId));
-  assert.deepEqual(Object.keys(lb[0]).sort(), ['avatar', 'is_me', 'level', 'nickname', 'rank', 'user_id', 'value']);
+  assert.deepEqual(Object.keys(lb[0]).sort(), ['avatar_v', 'is_me', 'level', 'nickname', 'rank', 'user_id', 'value']);
 });
 await test('рейтинг ограничен по числу строк, своя строка есть всегда', async () => {
   const l = ok(await B.rpc('leaderboard', { period: 'all', metric: 'xp', max_rows: 1 }));
@@ -459,6 +460,103 @@ await test('участник не может модерировать, чита�
   bad(await A.rpc('admin_chat_sanction', { uid: aId, k: 'mute', minutes: 60, why: 'x' }), 'мут себя');
   ok(await A.from('chat_rules').update({ value: 3 }).eq('key', 'min_interval_sec'));
   ok(await A.from('chat_rules').update({ value: 5 }).eq('key', 'min_interval_sec'));
+});
+
+console.log('Безопасность (аудит)');
+// Прямой SQL к локальной базе — для проверки прав и сценариев, недоступных через API.
+const dbContainer = execSync("docker ps --format '{{.Names}}'", { encoding: 'utf8' }).split('\n').find((n) => n.startsWith('supabase_db_'));
+const psql = (sql) => execSync(`docker exec -i ${dbContainer} psql -U postgres -At -v ON_ERROR_STOP=1`, { input: sql, encoding: 'utf8' }).trim();
+
+await test('через public_profiles нельзя менять, удалять и создавать профили', async () => {
+  const before = ok(await A.from('profiles').select('nickname').eq('user_id', aId).single()).nickname;
+  bad(await B.from('public_profiles').update({ nickname: 'HACKED' }).eq('user_id', aId).select(), 'переименование чужого');
+  bad(await B.from('public_profiles').update({ nickname: 'HACKED' }).eq('user_id', bId).select(), 'запись в view');
+  bad(await B.from('public_profiles').delete().eq('user_id', aId).select(), 'удаление чужого');
+  bad(await B.from('public_profiles').insert({ user_id: crypto.randomUUID(), nickname: 'ghost' }).select(), 'вставка');
+  const p = ok(await A.from('profiles').select('nickname, role').eq('user_id', aId).single());
+  assert.equal(p.nickname, before);
+  assert.equal(p.role, 'admin');
+});
+await test('аноним не вызывает функции участников и админа, но проверяет код приглашения', async () => {
+  const anon = mk();
+  for (const [f, args] of [['admin_overview', {}], ['admin_members', {}], ['leaderboard', {}], ['my_summary', {}],
+    ['chat_my_status', {}], ['admin_chat_status', {}], ['user_today', { uid: aId }]]) {
+    const r = await anon.rpc(f, args);
+    assert.ok(r.error, `аноним вызвал ${f}`);
+  }
+  assert.equal(ok(await anon.rpc('check_invite', { code: 'NOPE0000' })), false);
+  assert.equal(typeof ok(await anon.rpc('nickname_free', { nick: 'кто-то' })), 'boolean');
+});
+await test('пустая таблица профилей не открывает регистрацию без кода и роль админа', async () => {
+  const out = psql(`begin;
+    delete from public.chat_sanctions; delete from public.admin_notifications; delete from public.profiles;
+    create temp table boot_result (v text);
+    insert into boot_result select 'invite ' || public.check_invite('NOPE0000');
+    do $$ begin
+      insert into auth.users (id, email, raw_user_meta_data, aud, role)
+      values (gen_random_uuid(), 'boot_${rnd}@test.local', '{"nickname":"Boot${rnd}"}', 'authenticated', 'authenticated');
+      insert into boot_result values ('registered');
+    exception when others then insert into boot_result values ('refused');
+    end $$;
+    select v from boot_result order by v;
+    rollback;`);
+  assert.deepEqual(out.split('\n').filter((x) => /^(invite|registered|refused)/.test(x)), ['invite false', 'refused']);
+});
+await test('аватар — только эмодзи или картинка, заметки до 500 символов', async () => {
+  bad(await B.from('profiles').update({ avatar: 'https://evil.example/track.gif' }).eq('user_id', bId).select(), 'внешняя ссылка');
+  ok(await B.from('profiles').update({ avatar: '🦊' }).eq('user_id', bId));
+  ok(await B.from('profiles').update({ avatar: 'data:image/webp;base64,AAAA' }).eq('user_id', bId));
+  bad(await B.from('habits').update({ note: 'x'.repeat(501) }).eq('id', bHabit).select(), 'длинная заметка');
+  bad(await B.from('habit_logs').upsert({ user_id: bId, habit_id: bHabit, date: today, done: true, note: 'x'.repeat(501) }, { onConflict: 'habit_id,date' }).select(), 'длинная заметка отметки');
+});
+await test('не больше 100 привычек на человека', async () => {
+  const have = ok(await C.from('habits').select('id')).length;
+  const rows = Array.from({ length: 101 - have }, (_, i) => ({ user_id: undefined, title: `h${i}`, category: 'Тест', schedule_type: 'daily' }));
+  const cId = await uid(C);
+  rows.forEach((r) => { r.user_id = cId; });
+  const r = await C.from('habits').insert(rows);
+  assert.match(r.error?.message ?? '', /максимум 100/);
+  assert.equal(ok(await C.from('habits').select('id')).length, have, 'частичная вставка');
+});
+await test('серии и расписание на сервере совпадают с эталоном (как и на клиенте)', async () => {
+  const streaks = JSON.parse(readFileSync(new URL('../fixtures/streaks.json', import.meta.url)));
+  const sql = streaks.map((c) => `select (public.streak_calc('{${c.states.join(',')}}'::smallint[], ${c.soft}, ${c.lastPending})).*;`).join('\n');
+  const rows = psql(sql).split('\n');
+  streaks.forEach((c, i) => assert.equal(rows[i], `${c.current}|${c.best}`, `streak_calc #${i} ${JSON.stringify(c)}`));
+  const sched = JSON.parse(readFileSync(new URL('../fixtures/schedule.json', import.meta.url)));
+  const sql2 = sched.map((c) => `select public.is_scheduled(jsonb_populate_record(null::public.habits, '${JSON.stringify(c.habit)}'::jsonb), '${c.date}');`).join('\n');
+  const rows2 = psql(sql2).split('\n');
+  sched.forEach((c, i) => assert.equal(rows2[i] === 't', c.scheduled, `is_scheduled #${i}`));
+});
+await test('права ролей anon/authenticated совпадают с утверждённым списком', async () => {
+  // Любая новая таблица, view или функция с доступом для участников/анонимов меняет этот список:
+  // тест падает, пока изменение не проверено и не внесено в tests/db/privileges.json
+  // (обновить: UPDATE_PRIVILEGES=1 npm run test:db).
+  const snap = psql(`
+    select 'table ' || table_name || ' ' || grantee || ' ' || string_agg(privilege_type, ',' order by privilege_type)
+      from information_schema.role_table_grants
+      where table_schema = 'public' and grantee in ('anon', 'authenticated') group by table_name, grantee
+    union all
+    select 'column ' || table_name || ' ' || grantee || ' ' || privilege_type || ' ' || string_agg(column_name, ',' order by column_name)
+      from information_schema.column_privileges
+      where table_schema = 'public' and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE')
+        and (table_name, grantee, privilege_type) not in (select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public')
+      group by table_name, grantee, privilege_type
+    union all
+    select 'function ' || p.proname || ' ' || r.rolname
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated')) r(rolname)
+      where n.nspname = 'public' and p.prokind = 'f' and has_function_privilege(r.rolname, p.oid, 'execute')
+        and p.prorettype <> 'trigger'::regtype
+    order by 1;`).split('\n');
+  const file = new URL('./privileges.json', import.meta.url);
+  if (process.env.UPDATE_PRIVILEGES) writeFileSync(file, JSON.stringify(snap, null, 1) + '\n');
+  const want = JSON.parse(readFileSync(file));
+  const added = snap.filter((x) => !want.includes(x));
+  const removed = want.filter((x) => !snap.includes(x));
+  assert.deepEqual({ added, removed }, { added: [], removed: [] });
+  assert.ok(!snap.some((x) => / anon /.test(x) && !/^function (check_invite|nickname_free) anon$/.test(x)), 'у anon лишние права');
+  assert.ok(!snap.some((x) => /TRUNCATE|TRIGGER|REFERENCES/.test(x)), 'опасные права на таблицы');
+  assert.ok(!snap.some((x) => /^table public_profiles .*(INSERT|UPDATE|DELETE)/.test(x)), 'запись в public_profiles');
 });
 
 console.log(`\n${passed} пройдено, ${failures.length} упало`);

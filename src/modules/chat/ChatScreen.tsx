@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { person, syncPeople, usePeopleVersion } from '../../lib/people';
 import { supabase, errText } from '../../lib/supabase';
 import { useStore, isAdmin } from '../../lib/store';
 import { Avatar, Sheet, toast } from '../../lib/ui';
@@ -18,14 +19,12 @@ interface MyStatus {
   warn_id: number | null; warn_reason: string | null; warn_at: string | null; min_interval_sec: number;
 }
 interface Reaction { message_id: number; user_id: string; emoji: string }
-interface PubProfile { user_id: string; nickname: string; avatar: string | null }
 
 // Кеш чата между заходами на вкладку: при повторном открытии тянем только новое/изменённое
 const cache = {
   userId: null as string | null,
   msgs: [] as Msg[],
   reactions: [] as Reaction[],
-  people: new Map<string, PubProfile>(),
   syncedAt: null as string | null,
 };
 const OVERLAP_MS = 5 * 60 * 1000;
@@ -35,7 +34,7 @@ export function ChatScreen() {
   const me = s.userId!;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
-  const [people, setPeople] = useState<Map<string, PubProfile>>(() => new Map(cache.people));
+  usePeopleVersion();
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
@@ -64,21 +63,12 @@ export function ChatScreen() {
     return () => clearInterval(t);
   }, [cooldownUntil]);
 
-  // профили только тех, кто есть в переписке и ещё не загружен (аватары бывают тяжёлыми)
-  const loadPeople = useCallback(async (ids: string[]) => {
-    const missing = [...new Set(ids)].filter((id) => !cache.people.has(id));
-    if (!missing.length) return;
-    const { data } = await supabase.from('public_profiles').select('user_id, nickname, avatar').in('user_id', missing);
-    if (data) {
-      data.forEach((p) => cache.people.set(p.user_id, p));
-      setPeople(new Map(cache.people));
-    }
-  }, []);
+  const loadPeople = useCallback((ids: string[]) => syncPeople(ids), []);
 
   useEffect(() => {
     let alive = true;
     if (cache.userId !== me) {
-      cache.userId = me; cache.msgs = []; cache.reactions = []; cache.people = new Map(); cache.syncedAt = null;
+      cache.userId = me; cache.msgs = []; cache.reactions = []; cache.syncedAt = null;
     }
     (async () => {
       const startedAt = new Date().toISOString();
@@ -86,7 +76,6 @@ export function ChatScreen() {
       if (cache.msgs.length && cache.syncedAt) {
         setMsgs(cache.msgs);
         setReactions(cache.reactions);
-        setPeople(new Map(cache.people));
         setLoading(false);
         const lastId = cache.msgs[cache.msgs.length - 1].id;
         const since = new Date(new Date(cache.syncedAt).getTime() - OVERLAP_MS).toISOString();
@@ -204,7 +193,7 @@ export function ChatScreen() {
   }
 
   const byId = new Map(msgs.map((m) => [m.id, m]));
-  const name = (uid: string) => people.get(uid)?.nickname ?? 'участник';
+  const name = (uid: string) => person(uid)?.nickname ?? 'участник';
 
   return (
     <div className="max-w-xl mx-auto px-3 pt-2">
@@ -230,7 +219,7 @@ export function ChatScreen() {
                 </div>
               ) : (
                 <div className={`flex gap-2 ${own ? 'justify-end' : 'justify-start'} ${showHead ? 'mt-2' : ''}`}>
-                  {!own && <div className="w-8 shrink-0">{showHead && <Avatar value={people.get(m.user_id)?.avatar} size={32} />}</div>}
+                  {!own && <div className="w-8 shrink-0">{showHead && <Avatar value={person(m.user_id)?.avatar} size={32} />}</div>}
                   <div className={`max-w-[80%] min-w-0 ${own ? 'items-end' : 'items-start'} flex flex-col`}>
                     {showHead && <div className="text-xs text-muted mb-0.5 px-1">{name(m.user_id)}</div>}
                     <button
@@ -359,7 +348,7 @@ export function ChatScreen() {
       <Sheet open={!!who} onClose={() => setWho(null)} title={who ? `Реакция ${who.emoji}` : ''}>
         {who && reactions.filter((r) => r.message_id === who.msg && r.emoji === who.emoji).map((r) => (
           <div key={r.user_id} className="flex items-center gap-3 py-2">
-            <Avatar value={people.get(r.user_id)?.avatar} size={36} />
+            <Avatar value={person(r.user_id)?.avatar} size={36} />
             <span className="font-medium">{name(r.user_id)}</span>
           </div>
         ))}

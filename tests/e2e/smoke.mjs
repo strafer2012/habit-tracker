@@ -1,7 +1,8 @@
 // Сквозная проверка интерфейса на чистой локальной базе:
 //   npx supabase db reset && npm run build && npx vite preview --port 4173 &
 //   node tests/e2e/smoke.mjs [папка-для-скриншотов]
-// Сценарий рассчитан на понедельник (19 привычек по расписанию у админа) — запускать в понедельник.
+// Работает в любой день: число привычек на сегодня и уже отмеченных берётся с экрана.
+// (Личный набор админа содержит отметки на 14.12.2026 — в этот день стартовое «выполнено» не 0.)
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import assert from 'node:assert/strict';
@@ -26,6 +27,8 @@ async function noHScroll(p, label) {
   assert.ok(w[0] <= w[1], `${label}: горизонтальная прокрутка ${w[0]} > ${w[1]}`);
 }
 const step = (s) => console.log('  •', s);
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+const DOW = ((new Date(TODAY + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1; // 1 = Пн
 
 // ---------- админ ----------
 const A = await ctx({ width: 360, height: 800 });
@@ -36,22 +39,23 @@ await A.p.getByLabel('Пароль').fill('secret-pass-123');
 await A.p.getByLabel(/Ник/).fill('Александр');
 await A.p.getByLabel('Код приглашения').fill('-');
 await A.p.locator('form button.btn-gold').click();
-await A.p.getByText(/из 19/).waitFor({ timeout: 15000 });
-step('первый пользователь зарегистрирован, видит 19 привычек на понедельник');
-assert.ok(await A.p.getByText('14', { exact: false }).first().isVisible());
+const counter = A.p.getByText(/^\d+ из \d+$/).first();
+await counter.waitFor({ timeout: 15000 });
+const [D0, N] = (await counter.innerText()).match(/\d+/g).map(Number);
+assert.ok(N > 0, 'есть привычки на сегодня');
+step(`первый пользователь зарегистрирован, видит ${N} привычек на сегодня (уже отмечено ${D0})`);
 await A.p.screenshot({ path: `${OUT}/today-dark-360.png`, fullPage: true });
 await noHScroll(A.p, 'today 360');
 
-// Бокс в понедельник не в основном списке, прогулка — в основном
+// Бокс только по субботам: в остальные дни он не в основном списке
 const main = await A.p.locator('section').filter({ hasText: 'Тело' }).first().innerText();
-assert.ok(main.includes('Прогулка по набережной'), 'прогулка в Пн показана');
-assert.ok(!main.includes('Бокс'), 'бокс в Пн не в основном списке');
-step('расписание: прогулка в Пн показана, бокс — в «Не сегодня»');
+assert.equal(main.includes('Бокс'), DOW === 6, 'бокс в основном списке только в субботу');
+step(`расписание: бокс ${DOW === 6 ? 'сегодня в списке (суббота)' : 'в «Не сегодня»'}`);
 
 // Тап отмечает и снимает отметку
 const row = A.p.getByRole('button', { name: /Пост в Telegram/ });
 await row.click();
-await A.p.getByText(/^15/).first().waitFor();
+await A.p.getByText(new RegExp(`^${D0 + 1} из ${N}$`)).first().waitFor();
 assert.equal(await row.getAttribute('aria-pressed'), 'true');
 await row.click();
 assert.equal(await row.getAttribute('aria-pressed'), 'false');
@@ -61,7 +65,7 @@ await A.p.waitForTimeout(1500);
 
 // После перезагрузки отметка на месте
 await A.p.reload();
-await A.p.getByText(/из 19/).waitFor();
+await A.p.getByText(new RegExp(`из ${N}$`)).first().waitFor();
 assert.equal(await A.p.getByRole('button', { name: /Пост в Telegram/ }).getAttribute('aria-pressed'), 'true');
 step('после перезагрузки сессия и отметки на месте');
 
@@ -71,12 +75,12 @@ await A2.p.goto(BASE);
 await A2.p.getByLabel('Email').fill(`alex_${rnd}@test.local`);
 await A2.p.getByLabel('Пароль').fill('secret-pass-123');
 await A2.p.locator('form button.btn-gold').click();
-await A2.p.getByText(/15 из 19/).waitFor({ timeout: 15000 });
+await A2.p.getByText(new RegExp(`^${D0 + 1} из ${N}$`)).first().waitFor({ timeout: 15000 });
 await A.p.getByRole('button', { name: /Длинный YouTube/ }).click();
 await A.p.getByRole('button', { name: /Пост в Telegram/ }).click(); // снять
 await A.p.waitForTimeout(1500);
 await A2.p.reload();
-await A2.p.getByText(/15 из 19/).waitFor({ timeout: 15000 });
+await A2.p.getByText(new RegExp(`^${D0 + 1} из ${N}$`)).first().waitFor({ timeout: 15000 });
 assert.equal(await A2.p.getByRole('button', { name: /Длинный YouTube/ }).getAttribute('aria-pressed'), 'true');
 assert.equal(await A2.p.getByRole('button', { name: /Пост в Telegram/ }).getAttribute('aria-pressed'), 'false');
 const cursor = await A2.p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cache:')).map((k) => JSON.parse(localStorage.getItem(k)).cursor)[0]);
@@ -93,7 +97,7 @@ assert.equal(await A.p.evaluate(() => document.documentElement.dataset.theme), '
 await A.p.waitForTimeout(800);
 await A.p.screenshot({ path: `${OUT}/today-light-360.png`, fullPage: true });
 await A.p.reload();
-await A.p.getByText(/из 19/).waitFor();
+await A.p.getByText(new RegExp(`из ${N}$`)).first().waitFor();
 assert.equal(await A.p.evaluate(() => document.documentElement.dataset.theme), 'light');
 step('тема переключается и сохраняется после перезагрузки');
 
@@ -121,8 +125,8 @@ for (const r of ['calendar', 'stats', 'habits']) {
 
 // Календарь: тап по дню открывает правку
 await A.p.goto(`${BASE}#/calendar`);
-await A.p.getByRole('button', { name: /2026-12-14/ }).click();
-await A.p.getByRole('dialog').getByText(/из 19 выполнено/).waitFor();
+await A.p.getByRole('button', { name: new RegExp(TODAY) }).click();
+await A.p.getByRole('dialog').getByText(new RegExp(`из ${N} выполнено`)).waitFor();
 await A.p.screenshot({ path: `${OUT}/calendar-day-390.png` });
 await A.p.keyboard.press('Escape');
 step('календарь: тап по дню открывает правку');

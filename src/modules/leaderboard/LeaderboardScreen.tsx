@@ -3,15 +3,17 @@ import { supabase, errText } from '../../lib/supabase';
 import { useStore, updateProfile } from '../../lib/store';
 import { Avatar, Screen, Segmented, Sheet } from '../../lib/ui';
 import { IconFlame } from '../../lib/icons';
+import { applyLite, person, usePeopleVersion } from '../../lib/people';
 
 type Period = 'week' | 'month' | 'all';
 type Metric = 'xp' | 'current' | 'best' | 'perfect';
-interface Row { rank: number; user_id: string; nickname: string; avatar: string | null; level: number | null; value: number; is_me: boolean }
+interface Row { rank: number; user_id: string; nickname: string; avatar_v: string | null; level: number | null; value: number; is_me: boolean }
 
 const TOP = 30;
 const UNITS: Record<Metric, string> = { xp: 'XP', current: 'дн', best: 'дн', perfect: 'дн' };
 
 export function LeaderboardScreen() {
+  usePeopleVersion();
   const s = useStore();
   const [period, setPeriod] = useState<Period>('week');
   const [metric, setMetric] = useState<Metric>('xp');
@@ -26,7 +28,7 @@ export function LeaderboardScreen() {
     supabase.rpc('leaderboard', { period, metric }).then(({ data, error }) => {
       if (!alive) return;
       if (error) setError(errText(error));
-      else { setError(null); setRows(data as Row[]); }
+      else { setError(null); setRows(data as Row[]); void applyLite(data as Row[]); }
     });
     return () => { alive = false; };
   }, [period, metric, s.summary?.xp_total]);
@@ -84,7 +86,7 @@ function LbRow({ r, unit, onOpen }: { r: Row; unit: string; onOpen: () => void }
       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl border text-left min-h-[60px]
         ${r.is_me ? 'bg-gold/10 border-gold/50' : 'bg-surface border-line/60'}`}>
       <span className="w-8 text-center font-bold tabular-nums text-muted shrink-0">{medal ?? r.rank}</span>
-      <Avatar value={r.avatar} size={38} />
+      <Avatar value={person(r.user_id)?.avatar} size={38} />
       <span className="flex-1 min-w-0">
         <span className="block font-semibold truncate">{r.nickname}{r.is_me && <span className="text-goldink"> · ты</span>}</span>
         {r.level != null && <span className="block text-xs text-muted">уровень {r.level}</span>}
@@ -102,7 +104,7 @@ function PublicCard({ row, onClose }: { row: Row; onClose: () => void }) {
   return (
     <Sheet open onClose={onClose} title={row.nickname}>
       <div className="flex items-center gap-4 mb-5">
-        <Avatar value={row.avatar} size={64} />
+        <Avatar value={person(row.user_id)?.avatar} size={64} />
         <div>
           <div className="text-muted">место {row.rank}</div>
           {row.level != null && <div className="font-bold">уровень {row.level}</div>}

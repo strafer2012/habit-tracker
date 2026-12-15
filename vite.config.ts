@@ -13,7 +13,6 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
         name: 'Формула Дисциплины — трекер привычек',
         short_name: 'Формула',
@@ -31,12 +30,18 @@ export default defineConfig({
           { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
+      // иконки уже попадают в кеш по globPatterns — без дублей (includeAssets не нужен)
+      includeManifestIcons: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['**/*greek*', '**/*vietnamese*'],
+        // в офлайн-кеш — только латиница и кириллица; редкие наборы (ext, греческий, вьетнамский)
+        // браузер скачает сам, если встретит такие символы (−110 КБ при установке и обновлениях шрифта)
+        globIgnores: ['**/*greek*', '**/*vietnamese*', '**/*-ext-*'],
         navigateFallback: `${base}index.html`,
         // запросы к Supabase не кешируем: данные хранятся в локальном кеше приложения
-        runtimeCaching: [],
+        runtimeCaching: [
+          { urlPattern: /\.woff2$/, handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 10 } } },
+        ],
       },
     }),
   ],

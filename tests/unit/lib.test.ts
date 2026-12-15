@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addDays, addMonths, daysInMonth, diffDays, eachDay, isoDow, monthStart, plural, todayIn, weekStart,
+} from '../../src/lib/dates';
+import { isPaused, isScheduled, scheduleLabel } from '../../src/lib/schedule';
+import { dayRatio, habitPeriod, weeklySeries } from '../../src/lib/stats';
+import { streakCalc, type State } from '../../src/lib/streaks';
+import type { Habit } from '../../src/lib/types';
+// Общие эталоны с SQL-функциями базы: tests/db/run.mjs проверяет по ним сервер,
+// здесь — клиент. Если логика разъедется, упадёт одна из сторон.
+import streakCases from '../fixtures/streaks.json';
+import scheduleCases from '../fixtures/schedule.json';
+
+const base: Habit = {
+  id: 'h', user_id: 'u', title: 'T', category: 'Тело', schedule_type: 'daily', weekdays: [],
+  times_per_week: null, start_date: '2026-12-01', archived_at: null, sort_order: 0, note: null,
+  pause_from: null, pause_to: null, is_public: false,
+};
+
+describe('даты', () => {
+  it('сегодня в часовом поясе пользователя', () => {
+    const t = new Date('2026-12-14T20:30:00Z');
+    expect(todayIn('Asia/Bangkok', t)).toBe('2026-12-15');
+    expect(todayIn('Europe/Moscow', t)).toBe('2026-12-14');
+    expect(todayIn('Нет/Такого', t)).toBe('2026-12-14');
+  });
+  it('арифметика дней через границы месяцев и годов', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
+    expect(diffDays('2027-01-01', '2026-12-25')).toBe(7);
+    expect([...eachDay('2026-12-30', '2027-01-02')]).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+  });
+  it('недели с понедельника, месяцы', () => {
+    expect(isoDow('2026-12-14')).toBe(1);
+    expect(isoDow('2026-12-20')).toBe(7);
+    expect(weekStart('2026-12-20')).toBe('2026-12-14');
+    expect(weekStart('2027-01-01')).toBe('2026-12-28');
+    expect(monthStart('2026-12-17')).toBe('2026-12-01');
+    expect(addMonths('2026-12-17', 1)).toBe('2027-01-01');
+    expect(daysInMonth('2028-02-10')).toBe(29);
+    expect(daysInMonth('2027-02-10')).toBe(28);
+  });
+  it('склонения', () => {
+    expect([1, 2, 5, 11, 21, 22, 25].map((n) => plural(n, 'день', 'дня', 'дней')))
+      .toEqual(['день', 'дня', 'дней', 'дней', 'день', 'дня', 'дней']);
+  });
+});
+
+describe('расписание', () => {
+  it('совпадает с SQL is_scheduled на эталонных случаях', () => {
+    const bad = scheduleCases.filter((c) => isScheduled(c.habit as Habit, c.date) !== c.scheduled);
+    expect(bad).toEqual([]);
+  });
+  it('пауза без даты окончания длится бессрочно', () => {
+    const h = { ...base, pause_from: '2026-12-10' };
+    expect(isPaused(h, '2026-12-09')).toBe(false);
+    expect(isPaused(h, '2027-06-01')).toBe(true);
+  });
+  it('подписи расписания', () => {
+    expect(scheduleLabel(base)).toBe('Каждый день');
+    expect(scheduleLabel({ ...base, schedule_type: 'weekdays', weekdays: [6, 1] })).toBe('Пн, Сб');
+    expect(scheduleLabel({ ...base, schedule_type: 'times_per_week', times_per_week: 3 })).toBe('3 раз в неделю');
+  });
+});
+
+describe('серии', () => {
+  it('совпадают с SQL streak_calc на эталонных случаях', () => {
+    const bad = streakCases.filter((c) => {
+      const r = streakCalc(c.states as State[], c.soft, c.lastPending);
+      return r.current !== c.current || r.best !== c.best;
+    });
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('статистика', () => {
+  const done = new Set(['a|2026-12-14', 'b|2026-12-14', 'a|2026-12-15']);
+  const isDone = (id: string, d: string) => done.has(`${id}|${d}`);
+  const a = { ...base, id: 'a' };
+  const b = { ...base, id: 'b', schedule_type: 'weekdays' as const, weekdays: [1] };
+  it('день: план и выполнено только по запланированным', () => {
+    expect(dayRatio([a, b], isDone, '2026-12-14')).toEqual({ planned: 2, done: 2 });
+    expect(dayRatio([a, b], isDone, '2026-12-15')).toEqual({ planned: 1, done: 1 });
+    expect(dayRatio([a, b], isDone, '2026-12-16')).toEqual({ planned: 1, done: 0 });
+  });
+  it('незаконченная неделя «N раз» не считается проваленной', () => {
+    const t = { ...base, id: 't', schedule_type: 'times_per_week' as const, times_per_week: 2 };
+    const one = (id: string, d: string) => id === 't' && d === '2026-12-14';
+    expect(habitPeriod(t, one, '2026-12-14', '2026-12-16')).toEqual({ planned: 0, done: 0 });
+    expect(habitPeriod(t, one, '2026-12-07', '2026-12-16')).toEqual({ planned: 1, done: 0 });
+  });
+  it('недельный ряд: процент и «нет данных»', () => {
+    const s = weeklySeries([a], isDone, '2026-11-23', '2026-12-15');
+    expect(s.map((p) => p.percent)).toEqual([-1, 0, 0, 100]);
+  });
+});
