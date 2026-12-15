@@ -1,17 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { supabase, errText } from '../../lib/supabase';
+import { supabase, errText, authLinkError } from '../../lib/supabase';
 import { Field } from '../../lib/ui';
 import { Logo } from '../../lib/Logo';
 
 export function LoginScreen() {
-  const [mode, setMode] = useState<'login' | 'register'>(() =>
-    new URLSearchParams(location.search).get('invite') ? 'register' : 'login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(() =>
+    new URLSearchParams(location.search).get('invite') ? 'register' : authLinkError ? 'forgot' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [nickname, setNickname] = useState('');
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('invite') ?? '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(authLinkError);
   const [info, setInfo] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
@@ -20,7 +20,14 @@ export function LoginScreen() {
     setInfo(null);
     setBusy(true);
     try {
-      if (mode === 'login') {
+      if (mode === 'forgot') {
+        const addr = email.trim();
+        if (!/^\S+@\S+\.\S+$/.test(addr)) throw new Error('Введи email, с которым регистрировался');
+        const { error } = await supabase.auth.resetPasswordForEmail(addr, { redirectTo: location.origin + location.pathname });
+        if (error) throw error;
+        // Не сообщаем, есть ли такой аккаунт: письмо уходит только на адрес из базы.
+        setInfo(`Если ${addr} зарегистрирован, на него придёт письмо со ссылкой для нового пароля. Проверь «Спам», если не видно через пару минут.`);
+      } else if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
       } else {
@@ -58,19 +65,27 @@ export function LoginScreen() {
             <span className="text-xl font-extrabold tracking-tight">Дисциплины</span>
           </span>
         </div>
-        <h1 className="h1 mb-2">{mode === 'login' ? 'Вход' : 'Регистрация'}</h1>
+        <h1 className="h1 mb-2">{mode === 'login' ? 'Вход' : mode === 'forgot' ? 'Сброс пароля' : 'Регистрация'}</h1>
         <p className="text-muted mb-8">
-          {mode === 'login' ? 'Отметил, закрыл. Каждый день.' : 'Регистрация только по коду приглашения.'}
+          {mode === 'login' ? 'Отметил, закрыл. Каждый день.'
+            : mode === 'forgot' ? 'Пришлём ссылку на почту, с которой ты регистрировался.'
+            : 'Регистрация только по коду приглашения.'}
         </p>
         <form onSubmit={submit} noValidate>
           <Field label="Email">
             <input className="input" type="email" autoComplete="email" inputMode="email" value={email}
               onChange={(e) => setEmail(e.target.value)} required />
           </Field>
-          <Field label="Пароль">
-            <input className="input" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
-          </Field>
+          {mode !== 'forgot' && (
+            <Field label="Пароль">
+              <input className="input" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+            </Field>
+          )}
+          {mode === 'login' && (
+            <button type="button" className="block -mt-2 mb-4 text-sm text-goldink min-h-[40px]"
+              onClick={() => { setMode('forgot'); setError(null); setInfo(null); }}>Забыли пароль?</button>
+          )}
           {mode === 'register' && (
             <>
               <Field label="Ник (виден в рейтинге и чате)">
@@ -86,12 +101,12 @@ export function LoginScreen() {
           {error && <div className="text-red-400 text-sm mb-4" role="alert">{error}</div>}
           {info && <div className="text-goldink text-sm mb-4">{info}</div>}
           <button className="btn-gold w-full text-base" disabled={busy}>
-            {busy ? 'Подождите…' : mode === 'login' ? 'Войти' : 'Зарегистрироваться'}
+            {busy ? 'Подождите…' : mode === 'login' ? 'Войти' : mode === 'forgot' ? 'Прислать ссылку' : 'Зарегистрироваться'}
           </button>
         </form>
         <button
           className="w-full text-center text-muted mt-6 min-h-[48px]"
-          onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(null); }}
+          onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(null); setInfo(null); }}
         >
           {mode === 'login' ? 'Есть код приглашения? Зарегистрироваться' : 'Уже есть аккаунт? Войти'}
         </button>

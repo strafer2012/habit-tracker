@@ -9,6 +9,8 @@ import {
   IconAuto, IconCalendar, IconChat, IconCloudOff, IconList, IconMoon, IconStats, IconSun, IconToday, IconTrophy,
 } from './lib/icons';
 import { LoginScreen } from './modules/auth/LoginScreen';
+import { NewPasswordScreen } from './modules/auth/NewPasswordScreen';
+import { useRecovery } from './modules/auth/recovery';
 import { TodayScreen } from './modules/today/TodayScreen';
 const CalendarScreen = lazy(() => import('./modules/calendar/CalendarScreen').then((m) => ({ default: m.CalendarScreen })));
 const StatsScreen = lazy(() => import('./modules/stats/StatsScreen').then((m) => ({ default: m.StatsScreen })));
@@ -22,9 +24,11 @@ const AdminScreen = lazy(() => import('./modules/admin/AdminScreen').then((m) =>
 
 export function App() {
   const s = useStore();
+  const recovering = useRecovery();
   if (!configured) return <NotConfigured />;
   if (s.status === 'loading') return <Splash />;
   if (s.status === 'signedOut') return <><LoginScreen /><ToastHost /></>;
+  if (recovering) return <><NewPasswordScreen email={s.email ?? null} /><ToastHost /></>;
   if (!s.profile) return <Splash text="Нет связи с сервером. Подключись к интернету для первого входа." />;
   return <Shell />;
 }
