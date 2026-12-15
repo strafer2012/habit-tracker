@@ -3,10 +3,12 @@ import { diffDays, humanDate, weekdayName, type ISODate } from '../../lib/dates'
 import { isActiveOn, isScheduled } from '../../lib/schedule';
 import { IconCheck } from '../../lib/icons';
 import { Sheet } from '../../lib/ui';
+import { CircleNo, useHabitNumbers } from '../habits/categories';
 
 /** Отметки выбранного дня с возможностью правки */
 export function DayEditor({ date, onClose }: { date: ISODate; onClose: () => void }) {
   const s = useStore();
+  const nums = useHabitNumbers();
   const age = diffDays(getToday(), date);
   const list = s.habits
     .filter((h) => isActiveOn(h, date) || s.done.has(key(h.id, date)))
@@ -27,8 +29,8 @@ export function DayEditor({ date, onClose }: { date: ISODate; onClose: () => voi
           return (
             <button key={h.id} onClick={() => toggle(h.id, date)} aria-pressed={d}
               className={`w-full min-h-[56px] flex items-center gap-3 px-4 py-2 rounded-2xl text-left border ${d ? 'bg-sel/10 border-sel/40' : 'bg-surface2 border-transparent'}`}>
-              <span className={`shrink-0 w-7 h-7 rounded-full grid place-items-center ${d ? 'gold-grad text-onGold' : 'border-2 border-line'}`}>
-                {d && <IconCheck size={18} strokeWidth={3} />}
+              <span className={`shrink-0 w-7 h-7 rounded-full grid place-items-center ${d ? 'bg-done text-onDone' : 'border-2 border-muted/40'}`}>
+                {d ? <IconCheck size={18} strokeWidth={3} /> : <CircleNo n={nums.get(h.id)} />}
               </span>
               <span className="flex-1 min-w-0">
                 <span className="block font-semibold break-words">{h.title}</span>

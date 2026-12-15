@@ -5,7 +5,7 @@ import { scheduleLabel } from '../../lib/schedule';
 import { IconDown, IconGrip, IconPlus, IconUp } from '../../lib/icons';
 import { Screen, toast } from '../../lib/ui';
 import type { Habit } from '../../lib/types';
-import { groupByCategory } from './categories';
+import { CircleNo, groupByCategory, useHabitNumbers } from './categories';
 import { HabitForm } from './HabitForm';
 
 export function HabitsScreen() {
@@ -86,6 +86,7 @@ export function HabitsScreen() {
 
 /** Список с перетаскиванием за «ручку» и запасными кнопками вверх/вниз */
 function DragList({ items, onMove, onOpen }: { items: Habit[]; onMove: (from: number, to: number) => void; onOpen: (h: Habit) => void }) {
+  const nums = useHabitNumbers();
   const [drag, setDrag] = useState<{ index: number; dy: number; target: number } | null>(null);
   const start = useRef({ y: 0, h: 72 });
 
@@ -125,6 +126,7 @@ function DragList({ items, onMove, onOpen }: { items: Habit[]; onMove: (from: nu
               }}
               onPointerCancel={() => setDrag(null)}
             ><IconGrip size={20} /></span>
+            <span className="shrink-0 w-8 h-8 rounded-full grid place-items-center border-2 border-muted/40 mr-2" aria-hidden><CircleNo n={nums.get(h.id)} /></span>
             <button className="flex-1 min-w-0 text-left py-3 min-h-[60px]" onClick={() => onOpen(h)}>
               <div className="font-semibold break-words leading-snug">{h.title}</div>
               <div className="text-xs text-muted mt-0.5">

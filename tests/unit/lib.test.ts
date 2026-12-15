@@ -94,3 +94,16 @@ describe('статистика', () => {
     expect(s.map((p) => p.percent)).toEqual([-1, 0, 0, 100]);
   });
 });
+
+describe('сквозные номера привычек', () => {
+  it('по группам Тело → Голова → Блог → свои, внутри — по порядку; архив без номера', async () => {
+    const { habitNumbers } = await import('../../src/modules/habits/categories');
+    const h = (id: string, category: string, sort_order: number, archived_at: string | null = null): Habit =>
+      ({ ...base, id, category, sort_order, archived_at });
+    const nums = habitNumbers([
+      h('read', 'Голова', 0), h('wake', 'Тело', 5), h('yoga', 'Тело', 7), h('post', 'Блог', 1),
+      h('old', 'Тело', 6, '2026-12-01'), h('mine', 'Своё', 0), h('push', 'Тело', 6),
+    ]);
+    expect(Object.fromEntries(nums)).toEqual({ wake: 1, push: 2, yoga: 3, read: 4, post: 5, mine: 6 });
+  });
+});

@@ -5,6 +5,7 @@ import { habitStats, weeklySeries, dayRatio, type HabitStat } from '../../lib/st
 import { IconFlame } from '../../lib/icons';
 import { Screen, Segmented } from '../../lib/ui';
 import { BadgesList } from '../xp/BadgesList';
+import { HabitNo, useHabitNumbers } from '../habits/categories';
 import { flagOn } from '../../lib/store';
 
 type Period = 'week' | 'month' | 'year' | 'all';
@@ -128,12 +129,13 @@ function BarChart({ series }: { series: { label: string; percent: number }[] }) 
 }
 
 function MiniList({ title, items }: { title: string; items: HabitStat[] }) {
+  const nums = useHabitNumbers();
   return (
     <div className="card p-4">
       <div className="font-bold mb-2">{title}</div>
       {items.map((x) => (
         <div key={x.habit.id} className="flex justify-between gap-3 py-1.5 text-sm">
-          <span className="min-w-0 break-words">{x.habit.title}</span>
+          <span className="min-w-0 break-words"><HabitNo n={nums.get(x.habit.id)} />{x.habit.title}</span>
           <span className="shrink-0 font-semibold tabular-nums">{x.percent}%</span>
         </div>
       ))}
@@ -142,11 +144,12 @@ function MiniList({ title, items }: { title: string; items: HabitStat[] }) {
 }
 
 function HabitStatRow({ x }: { x: HabitStat }) {
+  const nums = useHabitNumbers();
   const unit = (n: number) => x.unit === 'week' ? `${n} ${plural(n, 'неделя', 'недели', 'недель')}` : `${n} ${plural(n, 'день', 'дня', 'дней')}`;
   return (
     <div className="card p-4">
       <div className="flex items-start justify-between gap-3 mb-2">
-        <div className="font-semibold min-w-0 break-words">{x.habit.title}{x.habit.archived_at && <span className="text-muted font-normal"> · архив</span>}</div>
+        <div className="font-semibold min-w-0 break-words"><HabitNo n={nums.get(x.habit.id)} />{x.habit.title}{x.habit.archived_at && <span className="text-muted font-normal"> · архив</span>}</div>
         <div className="shrink-0 text-lg font-extrabold tabular-nums">{x.percent < 0 ? '—' : `${x.percent}%`}</div>
       </div>
       <div className="h-1.5 rounded-full bg-surface2 overflow-hidden mb-3">

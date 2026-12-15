@@ -8,7 +8,7 @@ import { ProgressBar } from '../../lib/ui';
 import type { Habit } from '../../lib/types';
 import { SummaryCard } from '../xp/SummaryCard';
 import { StarterTemplates } from '../habits/StarterTemplates';
-import { groupByCategory } from '../habits/categories';
+import { CircleNo, groupByCategory, useHabitNumbers } from '../habits/categories';
 import { fireConfetti } from './celebrate';
 
 const MAX_BACK = 2; // доотметка вчера и позавчера; старые дни — через календарь
@@ -179,6 +179,7 @@ function Group({ id, title, count, children, defaultCollapsed = false, muted = f
 function HabitRow({ habit, done, streak, onTap, extra, quiet, streakUnit }: {
   habit: Habit; done: boolean; streak: number; onTap: () => void; extra?: string; quiet?: boolean; streakUnit?: string;
 }) {
+  const nums = useHabitNumbers();
   return (
     <button
       onClick={onTap}
@@ -189,7 +190,7 @@ function HabitRow({ habit, done, streak, onTap, extra, quiet, streakUnit }: {
     >
       <span className={`shrink-0 w-8 h-8 rounded-full grid place-items-center transition
         ${done ? 'bg-done text-onDone' : 'border-2 border-muted/40'}`}>
-        {done && <IconCheck size={20} strokeWidth={3} />}
+        {done ? <IconCheck size={20} strokeWidth={3} /> : <CircleNo n={nums.get(habit.id)} />}
       </span>
       <span className="flex-1 min-w-0">
         <span className={`block font-semibold leading-snug break-words ${done ? 'opacity-85' : ''}`}>{habit.title}</span>
