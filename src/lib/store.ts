@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react';
 import { clearPeople } from './people';
 import { supabase, isNetworkError, errText } from './supabase';
 import { addDays, todayIn, type ISODate } from './dates';
+import { unknownSchedule } from './schedule';
+import { checkForUpdate } from './update';
 import type { Habit, Profile, Settings, Summary, Theme } from './types';
 import { applyTheme } from './theme';
 import { dropPushOnSignOut } from './push';
@@ -148,6 +150,7 @@ export async function refresh() {
     void refreshSummary();
     void flush();
     void archiveFinished();
+    if ((h.data as Habit[]).some(unknownSchedule)) checkForUpdate(true);
   } catch (e) {
     if (isNetworkError(e)) set({ online: false });
     else toast(errText(e));

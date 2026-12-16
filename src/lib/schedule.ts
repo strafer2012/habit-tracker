@@ -73,5 +73,10 @@ export function scheduleLabel(h: SchedPick): string {
   if (h.schedule_type === 'monthdays') {
     return monthDaysLabel(h.month_days ?? []) + (h.month_repeat === false ? ' · разово' : '');
   }
-  return `${h.times_per_week} раз в неделю`;
+  if (h.schedule_type === 'times_per_week') return `${h.times_per_week} раз в неделю`;
+  return 'Обнови приложение, чтобы увидеть расписание';
 }
+
+const KNOWN = ['daily', 'weekdays', 'times_per_week', 'monthdays'];
+/** Расписание, которого этот код не знает, — значит, приложение устарело */
+export const unknownSchedule = (h: Pick<Habit, 'schedule_type'>) => !KNOWN.includes(h.schedule_type);

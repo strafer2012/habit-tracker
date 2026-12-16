@@ -4,9 +4,9 @@ import '@fontsource-variable/inter';
 import './index.css';
 import { App } from './App';
 import { initStore } from './lib/store';
-import { registerSW } from 'virtual:pwa-register';
+import { initUpdates } from './lib/update';
 
-registerSW({ immediate: true });
+initUpdates();
 initStore();
 
 createRoot(document.getElementById('root')!).render(
