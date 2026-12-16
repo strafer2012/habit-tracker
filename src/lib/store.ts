@@ -6,6 +6,7 @@ import { supabase, isNetworkError, errText } from './supabase';
 import { todayIn, type ISODate } from './dates';
 import type { Habit, Profile, Settings, Summary, Theme } from './types';
 import { applyTheme } from './theme';
+import { dropPushOnSignOut } from './push';
 import { toast } from './ui';
 
 export interface Op { habit_id: string; date: ISODate; done: boolean }
@@ -348,6 +349,7 @@ export function initStore() {
 }
 
 export async function signOut() {
+  await dropPushOnSignOut();
   clearPeople();
   if (state.pending.length) await flush();
   if (state.userId) {

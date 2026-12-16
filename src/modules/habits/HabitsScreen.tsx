@@ -133,6 +133,7 @@ function DragList({ items, onMove, onOpen }: { items: Habit[]; onMove: (from: nu
               <div className="text-xs text-muted mt-0.5">
                 {scheduleLabel(h)}
                 {h.pause_from && ` · пауза с ${h.pause_from}${h.pause_to ? ` по ${h.pause_to}` : ''}`}
+                {h.remind_at && ` · ⏰ ${h.remind_at.slice(0, 5)}`}
                 {h.is_public && ' · публичная'}
               </div>
             </button>

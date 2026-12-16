@@ -280,6 +280,19 @@ await A.p.screenshot({ path: `${OUT}/points-help-390.png` });
 await A.p.getByRole('button', { name: 'Понятно' }).click();
 step('справка «Как набираются очки» открывается с карточки уровня');
 
+// ---------- напоминания ----------
+await A.p.goto(`${BASE}#/habits`);
+await A.p.getByRole('button', { name: /Ягодичный мост/ }).first().click();
+await A.p.getByRole('dialog').getByRole('switch', { name: /Напоминание/ }).click();
+await A.p.getByRole('dialog').getByLabel('Время напоминания').fill('21:30');
+await A.p.getByRole('button', { name: 'Сохранить' }).click();
+await A.p.getByText(/⏰ 21:30/).waitFor();
+await A.p.goto(`${BASE}#/settings`);
+await A.p.locator('section').filter({ hasText: 'Вечерняя сводка' }).getByRole('switch').click();
+await A.p.getByLabel('Время сводки').waitFor();
+await A.p.screenshot({ path: `${OUT}/reminders-390.png`, fullPage: true });
+step('напоминание у привычки и вечерняя сводка сохраняются');
+
 await browser.close();
 if (errors.length) {
   console.log('Ошибки в консоли браузера:\n' + [...new Set(errors)].join('\n'));

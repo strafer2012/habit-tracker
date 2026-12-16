@@ -8,6 +8,7 @@ import type { Theme } from '../../lib/types';
 import { exportCSV, exportJSON, importJSON } from './exportImport';
 import { AboutCard } from '../about/AboutCard';
 import { AvatarCropper } from './AvatarCropper';
+import { RemindersCard } from './RemindersCard';
 
 const AVATARS = ['🦁', '🐺', '🦊', '🐯', '🐻', '🦅', '🐬', '🐢', '🦉', '🐼', '🔥', '⚡', '🌊', '🌿', '☀️', '🏔️', '🥊', '🧘', '🏊', '📚'];
 const ZONES = ['Asia/Bangkok', 'Europe/Moscow', 'Europe/Kaliningrad', 'Europe/Samara', 'Asia/Yekaterinburg', 'Asia/Omsk',
@@ -78,6 +79,8 @@ export function SettingsScreen() {
             label="Автопосты о достижениях" hint="Например: «Аня закрыла 21 день серии» в общем чате." />
         )}
       </section>
+
+      <RemindersCard />
 
       <section className="card p-4 mb-4">
         <div className="font-bold mb-3">Данные</div>

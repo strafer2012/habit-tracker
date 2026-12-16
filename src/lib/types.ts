@@ -17,6 +17,7 @@ export interface Habit {
   pause_from: ISODate | null;
   pause_to: ISODate | null;
   is_public: boolean;
+  remind_at?: string | null;  // «HH:MM:SS» по местному времени, null — без напоминания
   copied_from?: string | null; // у кого взята («Взять себе»), ставит только сервер
   created_at?: string;
 }
@@ -49,6 +50,7 @@ export interface Settings {
   auto_posts: boolean;
   chat_read_at: string;
   notes_read_at?: string;
+  summary_at?: string | null; // вечерняя сводка пушем, null — выключена
 }
 
 export interface Summary {

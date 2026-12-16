@@ -5,6 +5,7 @@ import { IconArchive } from '../../lib/icons';
 import type { Habit, ScheduleType } from '../../lib/types';
 import { CategoryPicker, ScheduleFields } from './HabitFields';
 import { CopiedFrom } from './CopiedFrom';
+import { ReminderField } from './ReminderField';
 import { allCategories } from './categories';
 
 export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | null; onClose: () => void; defaultStart: string }) {
@@ -21,6 +22,8 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
   const [pauseTo, setPauseTo] = useState(habit?.pause_to ?? '');
   const [note, setNote] = useState(habit?.note ?? '');
   const [isPublic, setIsPublic] = useState(habit?.is_public ?? false);
+  const [remind, setRemind] = useState(!!habit?.remind_at);
+  const [remindAt, setRemindAt] = useState(habit?.remind_at?.slice(0, 5) ?? '09:00');
   const [busy, setBusy] = useState(false);
   const cats = allCategories(s.habits);
 
@@ -42,6 +45,7 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
       pause_to: pause && pauseTo ? pauseTo : null,
       note: note.trim() || null,
       is_public: isPublic,
+      remind_at: remind && remindAt ? remindAt : null,
       ...(habit ? {} : { sort_order: (Math.max(0, ...s.habits.map((h) => h.sort_order)) + 10) }),
     });
     setBusy(false);
@@ -78,6 +82,8 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
           </div>
         )}
       </div>
+
+      <ReminderField on={remind} setOn={setRemind} time={remindAt} setTime={setRemindAt} />
 
       <Field label="Заметка">
         <textarea className="input py-3 min-h-[80px]" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />

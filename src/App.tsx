@@ -19,6 +19,7 @@ const LeaderboardScreen = lazy(() => import('./modules/leaderboard/LeaderboardSc
 const ChatScreen = lazy(() => import('./modules/chat/ChatScreen').then((m) => ({ default: m.ChatScreen })));
 import { useChatUnread } from './modules/chat/useChatUnread';
 import { Bell } from './modules/notifications/Bell';
+import { syncPush } from './lib/push';
 const SettingsScreen = lazy(() => import('./modules/settings/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
 const AdminScreen = lazy(() => import('./modules/admin/AdminScreen').then((m) => ({ default: m.AdminScreen })));
 
@@ -39,6 +40,21 @@ function Shell() {
   const unread = useChatUnread(route === 'chat');
   const chatOn = flagOn('chat');
   const ratingOn = flagOn('leaderboard');
+
+  // пуш-напоминания: привязать устройство к аккаунту; переход по нажатию на уведомление
+  const uid = useStore().userId;
+  useEffect(() => { if (uid) void syncPush(); }, [uid]);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'open' && typeof e.data.url === 'string') {
+        const hash = e.data.url.split('#')[1];
+        if (hash) location.hash = hash;
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, []);
 
   useEffect(() => {
     if ((route === 'chat' && !chatOn) || (route === 'rating' && !ratingOn) || (route === 'admin' && !isAdmin())) {

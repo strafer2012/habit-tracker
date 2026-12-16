@@ -618,6 +618,79 @@ await test('права ролей anon/authenticated совпадают с ут�
   assert.ok(!snap.some((x) => /^table public_profiles .*(INSERT|UPDATE|DELETE)/.test(x)), 'запись в public_profiles');
 });
 
+console.log('Пуш-напоминания');
+const localNow = "date_trunc('minute', now() at time zone 'Asia/Bangkok')::time";
+const claim = () => psql('select payload::text from public.push_claim();').split('\n').filter(Boolean).map((x) => JSON.parse(x));
+let pushHabit;
+await test('устройство подписывается, чужие подписки и адреса не видны', async () => {
+  ok(await B.rpc('push_subscribe', { p_endpoint: `https://push.example.com/${rnd}`, p_p256dh: 'k', p_auth: 'a', p_ua: 'test' }));
+  ok(await B.rpc('push_subscribe', { p_endpoint: `https://push.example.com/${rnd}`, p_p256dh: 'k2', p_auth: 'a2', p_ua: 'test' }));
+  assert.equal(ok(await B.from('push_subscriptions').select('id, ua')).length, 1, 'повторная подписка не дублируется');
+  assert.equal(ok(await C.from('push_subscriptions').select('id')).length, 0);
+  assert.ok((await B.from('push_subscriptions').select('endpoint')).error, 'адрес устройства клиенту не отдаётся');
+  assert.ok((await B.rpc('push_subscribe', { p_endpoint: 'http://evil.local/x', p_p256dh: 'k', p_auth: 'a', p_ua: '' })).error, 'только https');
+});
+await test('рассылку и кнопки уведомлений вызывает только сервер', async () => {
+  for (const f of ['push_claim', 'push_pending', 'push_tick']) assert.ok((await B.rpc(f)).error, f);
+  assert.ok((await B.rpc('push_action', { p_token: '00000000-0000-0000-0000-000000000000', p_action: 'done' })).error);
+  assert.ok((await B.rpc('push_set_config', { p_url: 'https://evil', p_public: 'x', p_private: 'y' })).error);
+});
+await test('напоминание приходит в своё время и только по неотмеченной привычке, один раз', async () => {
+  pushHabit = ok(await B.from('habits').insert({ title: 'Растяжка', category: 'Тело', remind_at: '07:00', sort_order: 70 }).select().single());
+  psql(`update habits set remind_at = ${localNow} where id in ('${pushHabit.id}', '${bHabit}');`); // bHabit уже отмечена сегодня
+  assert.equal(psql('select public.push_pending();'), 't');
+  const m = claim();
+  assert.equal(m.length, 1);
+  assert.equal(m[0].title, '⏰ Растяжка');
+  assert.deepEqual(m[0].actions, ['done', 'snooze']);
+  assert.ok(m[0].token);
+  assert.equal(claim().length, 0, 'повторно в тот же день не приходит');
+  assert.equal(psql('select public.push_pending();'), 'f');
+  pushHabit.token = m[0].token;
+});
+await test('кнопка «Сделал» в уведомлении отмечает привычку', async () => {
+  assert.equal(psql(`select public.push_action('${pushHabit.token}', 'done');`), 'done');
+  const l = ok(await B.from('habit_logs').select('done').eq('habit_id', pushHabit.id).eq('date', today));
+  assert.equal(l[0]?.done, true);
+});
+await test('несколько привычек в одно время — одно уведомление; «Через час» напоминает снова', async () => {
+  const a = ok(await B.from('habits').insert({ title: 'Планка', category: 'Тело', sort_order: 71 }).select().single());
+  const b = ok(await B.from('habits').insert({ title: 'Холодный душ', category: 'Тело', sort_order: 72 }).select().single());
+  psql(`update habits set remind_at = ${localNow} where id in ('${a.id}', '${b.id}');`);
+  const m = claim();
+  assert.equal(m.length, 1);
+  assert.equal(m[0].title, '⏰ Осталось 2 привычки');
+  assert.match(m[0].body, /Планка/);
+  assert.deepEqual(m[0].actions, ['snooze']);
+  assert.equal(psql(`select public.push_action('${m[0].token}', 'snooze');`), 'snoozed');
+  assert.equal(claim().length, 0, 'до срока не приходит');
+  ok(await B.from('habit_logs').insert({ user_id: bId, habit_id: b.id, date: today, done: true }));
+  psql(`update push_snoozes set due_at = now() - interval '1 minute';`);
+  const m2 = claim();
+  assert.equal(m2.length, 1);
+  assert.equal(m2[0].title, '⏰ Планка', 'сделанная за час привычка уже не напоминается');
+});
+await test('вечерняя сводка: сколько сделано и что осталось', async () => {
+  psql(`update settings set summary_at = ${localNow} where user_id = '${bId}';`);
+  const m = claim();
+  assert.equal(m.length, 1);
+  assert.match(m[0].title, /^🌙 Итог дня: \d+ из \d+$/);
+  assert.match(m[0].body, /^Осталось: .*Планка/);
+  assert.equal(claim().length, 0);
+});
+await test('тестовое уведомление уходит на устройства участника', async () => {
+  assert.equal(ok(await B.rpc('push_test')), 1);
+  const m = claim();
+  assert.equal(m.length, 1);
+  assert.match(m[0].title, /Напоминания работают/);
+  assert.equal(ok(await C.rpc('push_test')), 0, 'у C нет устройств');
+  assert.equal(claim().length, 0);
+});
+await test('отписка устройства', async () => {
+  ok(await B.rpc('push_unsubscribe', { p_endpoint: `https://push.example.com/${rnd}` }));
+  assert.equal(ok(await B.from('push_subscriptions').select('id')).length, 0);
+});
+
 console.log(`\n${passed} пройдено, ${failures.length} упало`);
 if (failures.length) process.exit(1);
 process.exit(0);

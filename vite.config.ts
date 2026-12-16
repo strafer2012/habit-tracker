@@ -38,6 +38,8 @@ export default defineConfig({
         // браузер скачает сам, если встретит такие символы (−110 КБ при установке и обновлениях шрифта)
         globIgnores: ['**/*greek*', '**/*vietnamese*', '**/*-ext-*'],
         navigateFallback: `${base}index.html`,
+        // пуш-напоминания: показ уведомлений и кнопки «Сделал» / «Через час» (public/push-sw.js)
+        importScripts: ['push-sw.js'],
         // запросы к Supabase не кешируем: данные хранятся в локальном кеше приложения
         runtimeCaching: [
           { urlPattern: /\.woff2$/, handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 10 } } },

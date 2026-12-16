@@ -478,6 +478,11 @@
     // },
   },
 
+  // Пуш-напоминания: функцию будят таймер базы и приложение, JWT не нужен (см. supabase/functions/push)
+  "functions": {
+    "push": { "verify_jwt": false }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
