@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 
 // Хеш-роутер: работает на GitHub Pages без настройки сервера.
 export type Route =
-  | 'today' | 'calendar' | 'stats' | 'habits' | 'rating' | 'chat' | 'settings' | 'admin';
+  | 'today' | 'calendar' | 'stats' | 'habits' | 'habit' | 'rating' | 'chat' | 'settings' | 'admin';
 
-const ROUTES: Route[] = ['today', 'calendar', 'stats', 'habits', 'rating', 'chat', 'settings', 'admin'];
+const ROUTES: Route[] = ['today', 'calendar', 'stats', 'habits', 'habit', 'rating', 'chat', 'settings', 'admin'];
 
 function read(): { route: Route; param: string | null } {
   const [r, p] = location.hash.replace(/^#\/?/, '').split('/');

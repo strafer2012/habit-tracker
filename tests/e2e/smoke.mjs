@@ -141,12 +141,14 @@ await A.p.screenshot({ path: `${OUT}/habit-form-390.png` });
 await A.p.getByRole('dialog').getByRole('button', { name: 'Добавить' }).click();
 await A.p.getByText('Холодный душ').waitFor();
 await A.p.getByText('Холодный душ').click();
+await A.p.getByRole('button', { name: /Изменить/ }).click();
 await A.p.getByLabel('Название').fill('Контрастный душ');
 await A.p.getByRole('button', { name: 'Сохранить' }).click();
-await A.p.getByText('Контрастный душ').waitFor();
+await A.p.getByRole('heading', { name: 'Контрастный душ' }).waitFor();
 A.p.once('dialog', (d) => d.accept());
-await A.p.getByText('Контрастный душ').click();
 await A.p.getByRole('button', { name: /В архив/ }).click();
+await A.p.getByRole('button', { name: /Вернуть/ }).waitFor();
+await A.p.goto(`${BASE}#/habits`);
 await A.p.getByText(/Архив \(1\)/).waitFor();
 step('привычка добавлена, изменена и архивирована');
 
@@ -248,6 +250,7 @@ await B.p.getByRole('link', { name: /Чат/ }).waitFor({ timeout: 15000 });
 // ---------- «Взять себе» чужую публичную привычку ----------
 await A.p.goto(`${BASE}#/habits`);
 await A.p.getByRole('button', { name: /Йога/ }).first().click();
+await A.p.getByRole('button', { name: /Изменить/ }).click();
 await A.p.getByRole('switch', { name: /Публичная привычка/ }).click();
 await A.p.getByRole('button', { name: 'Сохранить' }).click();
 await A.p.getByText(/публичная/).first().waitFor();
@@ -283,6 +286,7 @@ step('справка «Как набираются очки» открывает
 // ---------- напоминания ----------
 await A.p.goto(`${BASE}#/habits`);
 await A.p.getByRole('button', { name: /Ягодичный мост/ }).first().click();
+await A.p.getByRole('button', { name: /Изменить/ }).click();
 await A.p.getByRole('dialog').getByRole('switch', { name: /Напоминание/ }).click();
 await A.p.getByRole('dialog').getByLabel('Время напоминания').fill('21:30');
 await A.p.getByRole('button', { name: 'Сохранить' }).click();
@@ -318,6 +322,26 @@ step('напоминание у привычки и вечерняя сводк�
   await A.p.screenshot({ path: `${OUT}/monthdays-today-390.png`, fullPage: true });
 }
 step('привычка по числам месяца: разовая, «заранее» и блок «Скоро» на Сегодня');
+
+// ---------- карточка привычки ----------
+await A.p.goto(`${BASE}#/habits`);
+await A.p.getByRole('button', { name: /Дыхательная практика/ }).first().click();
+await A.p.getByRole('heading', { name: 'Дыхательная практика' }).waitFor();
+for (const t of ['Все дни', 'Выполнение', 'Итоги', 'выполнение с начала']) await A.p.getByText(t, { exact: true }).first().waitFor();
+await A.p.getByRole('tab', { name: 'Месяцы' }).click();
+const mark = A.p.getByRole('button', { name: /Отметить сегодня|Сделано/ });
+const before = await mark.getAttribute('aria-pressed');
+await mark.click();
+await A.p.getByRole('button', { name: before === 'true' ? /Отметить сегодня/ : /^Сделано$/ }).waitFor();
+await noHScroll(A.p, 'карточка привычки');
+await A.p.screenshot({ path: `${OUT}/card-390.png`, fullPage: true });
+await A.p.getByRole('button', { name: /Изменить/ }).click();
+await A.p.getByRole('dialog').getByText('Изменить привычку').waitFor();
+await A.p.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click().catch(() => A.p.keyboard.press('Escape'));
+await A.p.goto(`${BASE}#/stats`);
+await A.p.getByRole('button', { name: /Карточка привычки Дыхательная практика/ }).click();
+await A.p.getByRole('heading', { name: 'Дыхательная практика' }).waitFor();
+step('карточка привычки: из списка и статистики, графики, «Отметить сегодня», «Изменить»');
 
 await browser.close();
 if (errors.length) {

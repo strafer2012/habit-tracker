@@ -6,17 +6,22 @@ import { plural } from '../../lib/dates';
 
 // «Как набираются очки». Цифры читаем из xp_config (админ может их менять),
 // пока не загрузились — показываем значения по умолчанию из миграции.
-interface Cfg {
+export interface Cfg {
   habit: number; perfect: number; base: number; backfill: number; maxPerDay: number;
   milestones: [number, number][]; perfectWeek: number;
 }
-const DEFAULT: Cfg = {
+export const DEFAULT_CFG: Cfg = {
   habit: 10, perfect: 30, base: 100, backfill: 2, maxPerDay: 30,
   milestones: [[7, 50], [21, 150], [50, 300], [100, 600]], perfectWeek: 100,
 };
 let cached: Cfg | null = null;
+/** Настройки очков (кешируются на сессию) */
+export async function loadCfg(): Promise<Cfg> {
+  if (!cached) cached = await fetchCfg();
+  return cached;
+}
 
-async function loadCfg(): Promise<Cfg> {
+async function fetchCfg(): Promise<Cfg> {
   const [{ data: rows }, { data: badge }] = await Promise.all([
     supabase.from('xp_config').select('key, value'),
     supabase.from('badges').select('points').eq('code', 'perfect_week').maybeSingle(),
@@ -26,12 +31,12 @@ async function loadCfg(): Promise<Cfg> {
   const ms = v.get('streak_milestones');
   const milestones = ms && typeof ms === 'object'
     ? Object.entries(ms as Record<string, number>).map(([d, p]) => [Number(d), Number(p)] as [number, number]).sort((a, b) => a[0] - b[0])
-    : DEFAULT.milestones;
+    : DEFAULT_CFG.milestones;
   return {
-    habit: num('habit_points', DEFAULT.habit), perfect: num('perfect_day_points', DEFAULT.perfect),
-    base: num('level_base', DEFAULT.base), backfill: num('backfill_days', DEFAULT.backfill),
-    maxPerDay: num('max_habit_xp_per_day', DEFAULT.maxPerDay), milestones,
-    perfectWeek: Number(badge?.points ?? DEFAULT.perfectWeek),
+    habit: num('habit_points', DEFAULT_CFG.habit), perfect: num('perfect_day_points', DEFAULT_CFG.perfect),
+    base: num('level_base', DEFAULT_CFG.base), backfill: num('backfill_days', DEFAULT_CFG.backfill),
+    maxPerDay: num('max_habit_xp_per_day', DEFAULT_CFG.maxPerDay), milestones,
+    perfectWeek: Number(badge?.points ?? DEFAULT_CFG.perfectWeek),
   };
 }
 
@@ -41,7 +46,7 @@ const days = (n: number) => `${n} ${plural(n, 'день', 'дня', 'дней')}
 
 export function PointsHelp({ onClose }: { onClose: () => void }) {
   const { summary } = useStore();
-  const [cfg, setCfg] = useState<Cfg>(cached ?? DEFAULT);
+  const [cfg, setCfg] = useState<Cfg>(cached ?? DEFAULT_CFG);
   useEffect(() => { loadCfg().then((c) => { cached = c; setCfg(c); }).catch(() => {}); }, []);
 
   const lvl = summary?.level ?? 1;

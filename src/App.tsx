@@ -15,6 +15,7 @@ import { TodayScreen } from './modules/today/TodayScreen';
 const CalendarScreen = lazy(() => import('./modules/calendar/CalendarScreen').then((m) => ({ default: m.CalendarScreen })));
 const StatsScreen = lazy(() => import('./modules/stats/StatsScreen').then((m) => ({ default: m.StatsScreen })));
 import { HabitsScreen } from './modules/habits/HabitsScreen';
+const HabitCard = lazy(() => import('./modules/habits/HabitCard').then((m) => ({ default: m.HabitCard })));
 const LeaderboardScreen = lazy(() => import('./modules/leaderboard/LeaderboardScreen').then((m) => ({ default: m.LeaderboardScreen })));
 const ChatScreen = lazy(() => import('./modules/chat/ChatScreen').then((m) => ({ default: m.ChatScreen })));
 import { useChatUnread } from './modules/chat/useChatUnread';
@@ -67,6 +68,7 @@ function Shell() {
     calendar: <CalendarScreen param={param} />,
     stats: <StatsScreen />,
     habits: <HabitsScreen />,
+    habit: <HabitCard key={param ?? ''} id={param ?? ''} />,
     rating: <LeaderboardScreen />,
     chat: <ChatScreen />,
     settings: <SettingsScreen />,
@@ -129,7 +131,7 @@ function Shell() {
       <nav className="fixed bottom-0 inset-x-0 z-40 bg-nav backdrop-blur border-t border-line pb-safe">
         <div className="max-w-xl mx-auto flex">
           {tabs.map((t) => {
-            const active = route === t.route;
+            const active = route === t.route || (route === 'habit' && t.route === 'habits');
             return (
               <a
                 key={t.route}

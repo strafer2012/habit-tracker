@@ -7,6 +7,7 @@ import { Screen, Segmented } from '../../lib/ui';
 import { BadgesList } from '../xp/BadgesList';
 import { HabitNo, useHabitNumbers } from '../habits/categories';
 import { flagOn } from '../../lib/store';
+import { navigate } from '../../lib/router';
 
 type Period = 'week' | 'month' | 'year' | 'all';
 
@@ -146,8 +147,10 @@ function MiniList({ title, items }: { title: string; items: HabitStat[] }) {
 function HabitStatRow({ x }: { x: HabitStat }) {
   const nums = useHabitNumbers();
   const unit = (n: number) => x.unit === 'week' ? `${n} ${plural(n, 'неделя', 'недели', 'недель')}` : `${n} ${plural(n, 'день', 'дня', 'дней')}`;
+  const short = x.unit === 'week' ? 'нед' : x.habit.schedule_type === 'monthdays' ? 'раз' : 'дн';
   return (
-    <div className="card p-4">
+    <button className="card p-4 w-full text-left block active:scale-[0.99] transition" onClick={() => navigate('habit', x.habit.id)}
+      aria-label={`Карточка привычки ${x.habit.title}`}>
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="font-semibold min-w-0 break-words"><HabitNo n={nums.get(x.habit.id)} />{x.habit.title}{x.habit.archived_at && <span className="text-muted font-normal"> · архив</span>}</div>
         <div className="shrink-0 text-lg font-extrabold tabular-nums">{x.percent < 0 ? '—' : `${x.percent}%`}</div>
@@ -157,10 +160,10 @@ function HabitStatRow({ x }: { x: HabitStat }) {
       </div>
       <div className="grid grid-cols-3 gap-2 text-xs text-muted">
         <div><div className="text-ink font-bold text-sm flex items-center gap-1"><IconFlame size={14} className="text-goldink" />{x.current}</div>серия</div>
-        <div><div className="text-ink font-bold text-sm">{x.best}</div>лучшая ({x.unit === 'week' ? 'нед' : 'дн'})</div>
+        <div><div className="text-ink font-bold text-sm">{x.best}</div>лучшая ({short})</div>
         <div><div className="text-ink font-bold text-sm">{x.total}</div>всего отметок</div>
       </div>
       {x.unit === 'week' && <div className="text-xs text-muted mt-2">Норма {x.habit.times_per_week} раз в неделю: выполнена {x.done} из {x.planned} недель · серия {unit(x.current)}</div>}
-    </div>
+    </button>
   );
 }

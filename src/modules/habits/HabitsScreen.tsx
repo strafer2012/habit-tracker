@@ -46,7 +46,7 @@ export function HabitsScreen() {
       {groups.map(([cat, list]) => (
         <section key={cat} className="mb-6">
           <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-goldink mb-2 px-1 min-h-[24px] flex items-end">{cat}</h2>
-          <DragList items={list} onMove={(a, b) => move(list, a, b)} onOpen={setEditing} />
+          <DragList items={list} onMove={(a, b) => move(list, a, b)} onOpen={(h) => navigate('habit', h.id)} />
         </section>
       ))}
 
@@ -60,10 +60,10 @@ export function HabitsScreen() {
             <div className="flex flex-col gap-2 mt-1">
               {archived.map((h) => (
                 <div key={h.id} className="card flex items-center gap-3 px-4 py-3">
-                  <div className="flex-1 min-w-0">
+                  <button className="flex-1 min-w-0 text-left min-h-[44px]" onClick={() => navigate('habit', h.id)}>
                     <div className="font-semibold break-words">{h.title}</div>
                     <div className="text-xs text-muted">в архиве с {h.archived_at}</div>
-                  </div>
+                  </button>
                   <button className="btn-ghost !min-h-[40px] !px-3 text-sm" onClick={async () => {
                     if (await saveHabit({ id: h.id, archived_at: null })) toast('Привычка возвращена');
                   }}>Вернуть</button>
