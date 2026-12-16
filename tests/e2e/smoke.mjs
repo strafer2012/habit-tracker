@@ -166,8 +166,12 @@ await B.p.goto(`${BASE}?invite=${code}`);
 await B.p.getByLabel('Email').fill(`bob_${rnd}@test.local`);
 await B.p.getByLabel('Пароль').fill('secret-pass-123');
 await B.p.getByLabel(/Ник/).fill('Боб');
+const ratingBox = B.p.getByRole('checkbox', { name: /Показывать меня в рейтинге/ });
+assert.equal(await ratingBox.isChecked(), true, 'по умолчанию галочка стоит');
+await ratingBox.uncheck(); // Боб не хочет в рейтинг — дальше проверяем, что его не видно
 await B.p.locator('form button.btn-gold').click();
 await B.p.getByText('Добавь первую привычку').waitFor({ timeout: 15000 });
+assert.equal(await B.p.getByText('Участвовать в рейтинге?').count(), 0, 'уже решил при регистрации — не спрашиваем');
 await B.p.screenshot({ path: `${OUT}/new-member-390.png`, fullPage: true });
 await B.p.getByRole('button', { name: 'Приседания' }).click();
 await B.p.getByRole('button', { name: 'Чтение' }).click();

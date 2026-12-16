@@ -84,6 +84,7 @@ await test('админ создаёт одноразовый код, участ�
   const p = ok(await B.from('profiles').select('*').single());
   assert.equal(p.role, 'member');
   assert.equal(p.show_in_leaderboard, false);
+  assert.equal(ok(await B.from('settings').select('rating_asked').single()).rating_asked, false, 'не решал — предложим в приложении');
   assert.equal(ok(await B.from('habits').select('id')).length, 0, 'новому участнику пустой список');
 });
 await test('код одноразовый: второй раз не срабатывает', async () => {
@@ -93,9 +94,11 @@ await test('код одноразовый: второй раз не срабат
 });
 await test('третий участник по многоразовому коду', async () => {
   const c2 = ok(await A.rpc('admin_create_invite', { uses: 5, days_valid: 0 }));
-  const { c, r } = await signUp(`c_${rnd}@test.local`, { nickname: `Cat${rnd}`, invite_code: c2.toLowerCase() });
+  const { c, r } = await signUp(`c_${rnd}@test.local`, { nickname: `Cat${rnd}`, invite_code: c2.toLowerCase(), show_in_leaderboard: false });
   ok(r);
   C = c;
+  assert.equal(ok(await C.from('profiles').select('show_in_leaderboard').single()).show_in_leaderboard, false, 'галочку сняли');
+  assert.equal(ok(await C.from('settings').select('rating_asked').single()).rating_asked, true, 'уже решил — не спрашиваем');
 });
 await test('участник не может создавать приглашения и стать админом', async () => {
   bad(await B.rpc('admin_create_invite', { uses: 1 }), 'rpc должен упасть');
@@ -733,6 +736,17 @@ await test('тестовое уведомление уходит на устро
 await test('отписка устройства', async () => {
   ok(await B.rpc('push_unsubscribe', { p_endpoint: `https://push.example.com/${rnd}` }));
   assert.equal(ok(await B.from('push_subscriptions').select('id')).length, 0);
+});
+
+console.log('Согласие на рейтинг');
+await test('галочка «Показывать меня в рейтинге» при регистрации', async () => {
+  const c3 = ok(await A.rpc('admin_create_invite', { uses: 1, days_valid: 1 }));
+  const { c, r } = await signUp(`d_${rnd}@test.local`, { nickname: `Dan${rnd}`, invite_code: c3, show_in_leaderboard: true });
+  ok(r);
+  assert.equal(ok(await c.from('profiles').select('show_in_leaderboard').single()).show_in_leaderboard, true);
+  assert.equal(ok(await c.from('settings').select('rating_asked').single()).rating_asked, true);
+  const lb = ok(await B.rpc('leaderboard', { period: 'all', metric: 'xp' }));
+  assert.ok(lb.some((x) => x.nickname === `Dan${rnd}`), 'виден другим в рейтинге');
 });
 
 console.log(`\n${passed} пройдено, ${failures.length} упало`);

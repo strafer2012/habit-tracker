@@ -10,6 +10,7 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [nickname, setNickname] = useState('');
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('invite') ?? '');
+  const [rating, setRating] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(authLinkError);
   const [info, setInfo] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function LoginScreen() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { nickname: nick, invite_code: code.trim(), timezone: tz } },
+          options: { data: { nickname: nick, invite_code: code.trim(), timezone: tz, show_in_leaderboard: rating } },
         });
         if (error) throw error;
         if (!data.session) setInfo('Готово! Подтверди email по ссылке из письма и войди.');
@@ -96,6 +97,14 @@ export function LoginScreen() {
                 <input className="input uppercase tracking-widest" value={code} autoCapitalize="characters"
                   onChange={(e) => setCode(e.target.value)} required />
               </Field>
+              <label className="flex items-start gap-3 mb-5 cursor-pointer">
+                <input type="checkbox" className="mt-0.5 w-6 h-6 shrink-0 accent-[rgb(var(--gold))]" checked={rating}
+                  onChange={(e) => setRating(e.target.checked)} />
+                <span>
+                  <span className="block font-semibold">Показывать меня в рейтинге</span>
+                  <span className="block text-sm text-muted">Другие увидят ник, уровень и очки. Названия привычек скрыты. Можно выключить в Настройках.</span>
+                </span>
+              </label>
             </>
           )}
           {error && <div className="text-danger text-sm mb-4" role="alert">{error}</div>}

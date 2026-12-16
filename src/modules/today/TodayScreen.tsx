@@ -7,6 +7,7 @@ import { IconCheck, IconDown, IconFlame, IconLeft, IconRight } from '../../lib/i
 import { ProgressBar } from '../../lib/ui';
 import type { Habit } from '../../lib/types';
 import { SummaryCard } from '../xp/SummaryCard';
+import { RatingInvite } from './RatingInvite';
 import { StarterTemplates } from '../habits/StarterTemplates';
 import { CircleNo, groupByCategory, useHabitNumbers } from '../habits/categories';
 import { fireConfetti } from './celebrate';
@@ -122,6 +123,7 @@ export function TodayScreen() {
         {back > 0 && <div className="mt-3 text-sm text-muted">Доотметка задним числом: очки даются за последние 2 дня, без бонуса идеального дня.</div>}
       </div>
 
+      {back === 0 && <RatingInvite />}
       {back === 0 && <SummaryCard />}
 
       {groupByCategory(planned).map(([cat, list]) => (

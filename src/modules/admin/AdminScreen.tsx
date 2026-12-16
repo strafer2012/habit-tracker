@@ -137,6 +137,9 @@ export function AdminScreen() {
             <div className="flex-1 min-w-0">
               <div className="font-semibold truncate">{m.nickname}{m.role === 'admin' && <span className="text-goldink text-xs"> · админ</span>}</div>
               <div className="text-xs text-muted">ур. {m.level} · {m.xp_total} XP · {m.habits} привычек · последняя отметка {m.last_mark ?? '—'}</div>
+              <div className={`text-xs mt-0.5 ${m.show_in_leaderboard ? 'text-goldink' : 'text-muted'}`}>
+                {m.show_in_leaderboard ? '🏆 в рейтинге' : 'не в рейтинге'}
+              </div>
               <ChatBadges st={chatSt.get(m.user_id)} />
             </div>
             {m.role !== 'admin' && (

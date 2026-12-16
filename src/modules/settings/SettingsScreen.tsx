@@ -71,7 +71,7 @@ export function SettingsScreen() {
         <Toggle checked={st.soft_streak} onChange={(v) => updateSettings({ soft_streak: v })}
           label="Мягкая серия" hint="Можно пропустить один день, но не два подряд — серия не оборвётся." />
         {flagOn('leaderboard') && (
-          <Toggle checked={p.show_in_leaderboard} onChange={(v) => updateProfile({ show_in_leaderboard: v })}
+          <Toggle checked={p.show_in_leaderboard} onChange={(v) => { void updateProfile({ show_in_leaderboard: v }); void updateSettings({ rating_asked: true }); }}
             label="Участвовать в рейтинге" hint="Другие увидят ник, уровень, очки и серии. Названия привычек скрыты." />
         )}
         {flagOn('chat') && flagOn('chat_auto_posts') && (

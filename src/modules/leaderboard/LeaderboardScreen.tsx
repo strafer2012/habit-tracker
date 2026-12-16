@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase, errText } from '../../lib/supabase';
-import { useStore, updateProfile, copyHabit } from '../../lib/store';
+import { useStore, updateProfile, updateSettings, copyHabit } from '../../lib/store';
 import { Avatar, Screen, Segmented, Sheet, toast } from '../../lib/ui';
 import { IconCheck, IconFlame, IconLeft, IconRight } from '../../lib/icons';
 import { scheduleLabel } from '../../lib/schedule';
@@ -47,7 +47,7 @@ export function LeaderboardScreen() {
       {!s.profile?.show_in_leaderboard && (
         <div className="card p-4 mb-4 flex items-center justify-between gap-3">
           <div className="text-sm text-muted">Другие тебя не видят. Ты видишь своё место только сам.</div>
-          <button className="btn-gold !min-h-[40px] !px-3 text-sm shrink-0" onClick={() => updateProfile({ show_in_leaderboard: true })}>Участвовать</button>
+          <button className="btn-gold !min-h-[40px] !px-3 text-sm shrink-0" onClick={() => { void updateProfile({ show_in_leaderboard: true }); void updateSettings({ rating_asked: true }); }}>Участвовать</button>
         </div>
       )}
       <div className="flex flex-col gap-2 mb-4">
