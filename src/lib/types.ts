@@ -1,6 +1,6 @@
 import type { ISODate } from './dates';
 
-export type ScheduleType = 'daily' | 'weekdays' | 'times_per_week';
+export type ScheduleType = 'daily' | 'weekdays' | 'times_per_week' | 'monthdays';
 
 export interface Habit {
   id: string;
@@ -10,6 +10,10 @@ export interface Habit {
   schedule_type: ScheduleType;
   weekdays: number[];
   times_per_week: number | null;
+  month_days?: number[];        // числа месяца 1..31, 32 = последний день
+  month_repeat?: boolean;       // false — разовая (до end_date), потом в архив
+  remind_before?: number | null; // напомнить заранее за 1 / 3 / 7 дней
+  end_date?: ISODate | null;    // последний день разовой привычки
   start_date: ISODate;
   archived_at: ISODate | null;
   sort_order: number;

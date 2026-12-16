@@ -54,6 +54,7 @@ npm run build           # tsc + сборка в dist/
 - **RLS**: в политиках `(select auth.uid())` и `(select public.flag_on(...))` — считаются один раз на запрос.
 - **Дата отметки — локальная дата пользователя** (`settings.timezone`, по умолчанию Asia/Bangkok). На сервере `user_today(uid)`, на клиенте `todayIn(tz)`. Будущие даты сервер отклоняет.
 - **Серии**: логика в двух местах — `src/lib/streaks.ts` и SQL `streak_calc`. Меняешь одну — меняй вторую и тесты.
+- **Расписание**: `src/lib/schedule.ts` — зеркало SQL `is_scheduled` / `month_day_match` (общие эталоны в `tests/fixtures/schedule.json`). Типы: daily, weekdays, times_per_week, monthdays (`month_days` 1..31, 32 = последний день; `month_repeat=false` + `end_date` — разовая, после `end_date` клиент архивирует).
 - Привычки не удаляются, только `archived_at` (дата). DELETE для `habits` отозван.
 - Регистрация: триггер `handle_new_user` на `auth.users` проверяет код из `raw_user_meta_data.invite_code`. Первый пользователь — админ, без кода, получает личный набор привычек (`seed_owner_habits`).
 - Приватность: чужие профили — только через view `public_profiles` (ник, аватар, уровень при участии в рейтинге). Рейтинг — функция `leaderboard()`; названия привычек — только `is_public` через `public_habits()`.

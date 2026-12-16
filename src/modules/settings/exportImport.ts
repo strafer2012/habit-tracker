@@ -69,6 +69,8 @@ export async function importJSON(file: File): Promise<string> {
     const { data: row, error } = await supabase.from('habits').insert({
       user_id: s.userId, title: h.title, category: h.category, schedule_type: h.schedule_type,
       weekdays: h.weekdays ?? [], times_per_week: h.times_per_week, start_date: h.start_date,
+      month_days: h.month_days ?? [], month_repeat: h.month_repeat ?? true,
+      remind_before: h.remind_before ?? null, end_date: h.end_date ?? null,
       archived_at: h.archived_at, sort_order: h.sort_order, note: h.note,
       pause_from: h.pause_from, pause_to: h.pause_to, is_public: false,
     }).select('id').single();

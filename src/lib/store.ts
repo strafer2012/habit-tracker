@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { clearPeople } from './people';
 import { supabase, isNetworkError, errText } from './supabase';
-import { todayIn, type ISODate } from './dates';
+import { addDays, todayIn, type ISODate } from './dates';
 import type { Habit, Profile, Settings, Summary, Theme } from './types';
 import { applyTheme } from './theme';
 import { dropPushOnSignOut } from './push';
@@ -147,6 +147,7 @@ export async function refresh() {
     saveCache();
     void refreshSummary();
     void flush();
+    void archiveFinished();
   } catch (e) {
     if (isNetworkError(e)) set({ online: false });
     else toast(errText(e));
@@ -232,14 +233,26 @@ export async function saveHabit(h: Partial<Habit> & { id?: string }): Promise<Ha
   return data as Habit;
 }
 
+/** Разовые привычки «по числам» после последней даты уходят в архив (история остаётся) */
+async function archiveFinished() {
+  const t = today();
+  for (const h of state.habits) {
+    if (h.end_date && !h.archived_at && h.end_date < t) {
+      await saveHabit({ id: h.id, archived_at: addDays(h.end_date, 1) });
+    }
+  }
+}
+
 /** «Взять себе» чужую публичную привычку: копию создаёт сервер, автору уходит уведомление */
 export async function copyHabit(src: string, p: {
   category: string; schedule_type: Habit['schedule_type']; weekdays: number[]; times_per_week: number | null;
+  month_days: number[];
 }): Promise<Habit | null> {
   const { data, error } = await supabase.rpc('copy_habit', {
     src, p_category: p.category, p_schedule_type: p.schedule_type,
     p_weekdays: p.schedule_type === 'weekdays' ? [...p.weekdays].sort() : [],
     p_times: p.schedule_type === 'times_per_week' ? p.times_per_week : null,
+    p_month_days: p.schedule_type === 'monthdays' ? [...p.month_days].sort((a, b) => a - b) : null,
   });
   if (error) { toast(errText(error)); return null; }
   const h = data as Habit;

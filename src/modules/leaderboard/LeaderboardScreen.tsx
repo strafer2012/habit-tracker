@@ -103,11 +103,11 @@ function LbRow({ r, unit, onOpen }: { r: Row; unit: string; onOpen: () => void }
 
 interface PubHabit {
   id: string; title: string; category: string; schedule_type: ScheduleType; weekdays: number[];
-  times_per_week: number | null; current_streak: number; best_streak: number;
+  times_per_week: number | null; month_days?: number[]; current_streak: number; best_streak: number;
 }
 
 const norm = (t: string) => t.trim().toLowerCase();
-const unit = (h: PubHabit) => (h.schedule_type === 'times_per_week' ? 'нед' : 'дн');
+const unit = (h: PubHabit) => (h.schedule_type === 'times_per_week' ? 'нед' : h.schedule_type === 'monthdays' ? 'раз' : 'дн');
 
 function PublicCard({ row, onClose }: { row: Row; onClose: () => void }) {
   const s = useStore();
@@ -167,14 +167,16 @@ function TakeHabit({ habit, author, onBack, onClose }: { habit: PubHabit; author
   const [type, setType] = useState<ScheduleType>(habit.schedule_type);
   const [weekdays, setWeekdays] = useState<number[]>(habit.weekdays?.length ? habit.weekdays : [1, 3, 5]);
   const [times, setTimes] = useState(habit.times_per_week ?? 3);
+  const [monthDays, setMonthDays] = useState<number[]>(habit.month_days?.length ? habit.month_days : [1]);
   const [busy, setBusy] = useState(false);
   const cats = [...new Set([...allCategories(s.habits), habit.category])];
 
   async function take() {
     if (type === 'weekdays' && weekdays.length === 0) return toast('Выбери хотя бы один день недели');
+    if (type === 'monthdays' && monthDays.length === 0) return toast('Выбери хотя бы одно число месяца');
     const cat = (newCat.trim() || category).slice(0, 30);
     setBusy(true);
-    const h = await copyHabit(habit.id, { category: cat, schedule_type: type, weekdays, times_per_week: times });
+    const h = await copyHabit(habit.id, { category: cat, schedule_type: type, weekdays, times_per_week: times, month_days: monthDays });
     setBusy(false);
     if (h) { toast(`«${h.title}» теперь у тебя — в группе «${h.category}»`); onBack(); }
   }
@@ -190,11 +192,12 @@ function TakeHabit({ habit, author, onBack, onClose }: { habit: PubHabit; author
       <div className="flex items-center gap-1 font-bold text-goldink mb-5">
         <IconFlame size={18} />
         {habit.current_streak > 0
-          ? <>Серия автора: {habit.current_streak} {habit.schedule_type === 'times_per_week' ? plural(habit.current_streak, 'неделя', 'недели', 'недель') : plural(habit.current_streak, 'день', 'дня', 'дней')} подряд</>
+          ? <>Серия автора: {habit.current_streak} {habit.schedule_type === 'times_per_week' ? plural(habit.current_streak, 'неделя', 'недели', 'недель') : habit.schedule_type === 'monthdays' ? plural(habit.current_streak, 'раз', 'раза', 'раз') : plural(habit.current_streak, 'день', 'дня', 'дней')} подряд</>
           : <>Серия автора только начинается</>}
       </div>
       <CategoryPicker cats={cats} category={category} setCategory={setCategory} newCat={newCat} setNewCat={setNewCat} />
-      <ScheduleFields type={type} setType={setType} weekdays={weekdays} setWeekdays={setWeekdays} times={times} setTimes={setTimes} />
+      <ScheduleFields type={type} setType={setType} weekdays={weekdays} setWeekdays={setWeekdays} times={times} setTimes={setTimes}
+        monthDays={monthDays} setMonthDays={setMonthDays} />
       <p className="text-xs text-muted mb-4">Серия начнётся с сегодняшнего дня. Заметки автора не переносятся, а {author} получит уведомление, что ты взял(а) привычку.</p>
       <button className="btn-gold w-full mb-3" disabled={busy} onClick={take}>Взять себе</button>
       <button className="btn-ghost w-full" onClick={onBack}>Отмена</button>

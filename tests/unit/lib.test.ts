@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addDays, addMonths, daysInMonth, diffDays, eachDay, isoDow, monthStart, plural, todayIn, weekStart,
 } from '../../src/lib/dates';
-import { isPaused, isScheduled, scheduleLabel } from '../../src/lib/schedule';
+import { inDays, isPaused, isScheduled, monthDayMatch, nextOccurrence, oneOffEnd, scheduleLabel } from '../../src/lib/schedule';
 import { dayRatio, habitPeriod, weeklySeries } from '../../src/lib/stats';
 import { streakCalc, type State } from '../../src/lib/streaks';
 import type { Habit } from '../../src/lib/types';
@@ -60,6 +60,35 @@ describe('расписание', () => {
     expect(scheduleLabel(base)).toBe('Каждый день');
     expect(scheduleLabel({ ...base, schedule_type: 'weekdays', weekdays: [6, 1] })).toBe('Пн, Сб');
     expect(scheduleLabel({ ...base, schedule_type: 'times_per_week', times_per_week: 3 })).toBe('3 раз в неделю');
+    expect(scheduleLabel({ ...base, schedule_type: 'monthdays', month_days: [25, 5, 16] })).toBe('5, 16, 25 числа');
+    expect(scheduleLabel({ ...base, schedule_type: 'monthdays', month_days: [32, 10] })).toBe('10 числа и последний день');
+    expect(scheduleLabel({ ...base, schedule_type: 'monthdays', month_days: [32], month_repeat: false })).toBe('Последний день месяца · разово');
+  });
+});
+
+describe('по числам месяца', () => {
+  it('31 и «последний день» в коротких месяцах', () => {
+    expect(monthDayMatch([31], '2027-02-28')).toBe(true);
+    expect(monthDayMatch([30], '2028-02-29')).toBe(true);
+    expect(monthDayMatch([30], '2028-02-28')).toBe(false);
+    expect(monthDayMatch([32], '2027-04-30')).toBe(true);
+    expect(monthDayMatch([32], '2027-05-30')).toBe(false);
+  });
+  it('разовая: конец — последняя из ближайших дат', () => {
+    expect(oneOffEnd([5, 25], '2026-12-16')).toBe('2027-01-05');
+    expect(oneOffEnd([20], '2026-12-16')).toBe('2026-12-20');
+    expect(oneOffEnd([16], '2026-12-16')).toBe('2026-12-16');
+    const h = { ...base, schedule_type: 'monthdays' as const, month_days: [20], end_date: '2026-12-20' };
+    expect(isScheduled(h, '2026-12-20')).toBe(true);
+    expect(isScheduled(h, '2027-01-20')).toBe(false);
+  });
+  it('ближайшая дата для блока «Скоро»', () => {
+    const h = { ...base, schedule_type: 'monthdays' as const, month_days: [20, 1] };
+    expect(nextOccurrence(h, '2026-12-16', 7)).toBe('2026-12-20');
+    expect(nextOccurrence(h, '2026-12-20', 7)).toBeNull();
+    expect(nextOccurrence(h, '2026-12-26', 7)).toBe('2027-01-01');
+    expect(inDays('2026-12-16', '2026-12-17')).toBe('завтра');
+    expect(inDays('2026-12-16', '2026-12-20')).toBe('через 4 дн');
   });
 });
 

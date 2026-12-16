@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, toggle, today as getToday, key } from '../../lib/store';
 import { addDays, diffDays, humanDate, weekdayName, type ISODate } from '../../lib/dates';
-import { isActiveOn, isPaused, isScheduled } from '../../lib/schedule';
+import { inDays, isActiveOn, isPaused, isScheduled, nextOccurrence } from '../../lib/schedule';
 import { habitStreak, weekCount } from '../../lib/streaks';
 import { IconCheck, IconDown, IconFlame, IconLeft, IconRight } from '../../lib/icons';
 import { ProgressBar } from '../../lib/ui';
@@ -25,7 +25,14 @@ export function TodayScreen() {
   const active = useMemo(() => s.habits.filter((h) => isActiveOn(h, day)), [s.habits, day]);
   const planned = active.filter((h) => isScheduled(h, day));
   const weekly = active.filter((h) => h.schedule_type === 'times_per_week' && !isPaused(h, day));
-  const notToday = active.filter((h) => !planned.includes(h) && !weekly.includes(h));
+  // привычки по числам месяца в остальные дни не мешают: они в блоке «Скоро»
+  const notToday = active.filter((h) => !planned.includes(h) && !weekly.includes(h)
+    && (h.schedule_type !== 'monthdays' || s.done.has(key(h.id, day))));
+  const soon = useMemo(() => s.habits
+    .filter((h) => h.schedule_type === 'monthdays' && !h.archived_at)
+    .map((h) => ({ h, d: nextOccurrence(h, today, 7) }))
+    .filter((x): x is { h: Habit; d: ISODate } => !!x.d)
+    .sort((a, b) => a.d.localeCompare(b.d)), [s.habits, today]);
   const doneCount = planned.filter((h) => s.done.has(key(h.id, day))).length;
 
   const streaks = useMemo(() => {
@@ -138,6 +145,23 @@ export function TodayScreen() {
         </Group>
       )}
 
+      {back === 0 && soon.length > 0 && (
+        <Group id="__soon" title="📅 Скоро">
+          {soon.map(({ h, d }) => (
+            <div key={h.id} className="w-full min-h-[52px] flex items-center gap-3 px-4 py-2.5 rounded-2xl border bg-surface border-line">
+              <span className="shrink-0 w-8 h-8 rounded-full grid place-items-center border-2 border-dashed border-muted/40 text-xs font-bold text-muted tabular-nums">
+                {Number(d.slice(8))}
+              </span>
+              <span className="flex-1 min-w-0 font-semibold leading-snug break-words">{h.title}</span>
+              <span className="shrink-0 text-right text-xs leading-tight">
+                <span className="block font-bold text-goldink">{shortDate(d)}</span>
+                <span className="block text-muted">{inDays(today, d)}</span>
+              </span>
+            </div>
+          ))}
+        </Group>
+      )}
+
       {notToday.length > 0 && (
         <Group id="__not_today" title="Не сегодня" defaultCollapsed muted>
           {notToday.map((h) => (
@@ -149,6 +173,9 @@ export function TodayScreen() {
     </div>
   );
 }
+
+const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const shortDate = (d: ISODate) => `${Number(d.slice(8))} ${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]}`;
 
 function Group({ id, title, count, children, defaultCollapsed = false, muted = false }: {
   id: string; title: string; count?: string; children: React.ReactNode; defaultCollapsed?: boolean; muted?: boolean;

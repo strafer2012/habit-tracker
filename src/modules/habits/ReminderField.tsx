@@ -31,3 +31,20 @@ export function ReminderField({ on, setOn, time, setTime }: {
     </div>
   );
 }
+
+/** «Напомнить заранее» — для привычек по числам месяца */
+export function AdvanceField({ value, onChange, at }: { value: number | null; onChange: (v: number | null) => void; at: string }) {
+  const opts: [number | null, string][] = [[null, 'Нет'], [1, 'За 1 день'], [3, 'За 3 дня'], [7, 'За неделю']];
+  return (
+    <div className="card px-4 py-3 mb-4">
+      <div className="font-semibold mb-2">📅 Напомнить заранее</div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Напомнить заранее">
+        {opts.map(([v, l]) => (
+          <button key={l} type="button" aria-pressed={value === v}
+            className={`chip ${value === v ? 'chip-on' : ''}`} onClick={() => onChange(v)}>{l}</button>
+        ))}
+      </div>
+      {value && <p className="text-xs text-muted mt-2">Пуш придёт в {at}, а в сам день — по обычному напоминанию.</p>}
+    </div>
+  );
+}

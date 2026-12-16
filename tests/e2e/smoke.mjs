@@ -293,6 +293,32 @@ await A.p.getByLabel('Время сводки').waitFor();
 await A.p.screenshot({ path: `${OUT}/reminders-390.png`, fullPage: true });
 step('напоминание у привычки и вечерняя сводка сохраняются');
 
+// ---------- по числам месяца ----------
+{
+  const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+  const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 4);
+  const n = String(d.getUTCDate());
+  await A.p.goto(`${BASE}#/habits`);
+  await A.p.getByRole('button', { name: /Добавить/ }).click();
+  const dlg = A.p.getByRole('dialog');
+  await dlg.getByLabel('Название').fill('Оплата интернета');
+  await dlg.getByRole('tab', { name: 'По числам' }).click();
+  await dlg.getByRole('group', { name: 'Числа месяца' }).getByRole('button', { name: n, exact: true }).click();
+  await dlg.getByRole('switch', { name: /Повторять каждый месяц/ }).click();
+  await dlg.getByRole('button', { name: 'За 1 день' }).click();
+  await dlg.getByText(`Выбрано: ${n} числа`).waitFor();
+  await dlg.getByRole('group', { name: 'Числа месяца' }).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await A.p.screenshot({ path: `${OUT}/monthdays-form-390.png` });
+  await dlg.getByRole('button', { name: 'Добавить' }).click();
+  await A.p.getByText(`${n} числа · разово`).waitFor();
+  await A.p.goto(`${BASE}#/today`);
+  const soon = A.p.locator('section').filter({ hasText: 'Скоро' });
+  await soon.getByText('Оплата интернета').waitFor();
+  await soon.getByText('через 4 дн').waitFor();
+  await A.p.screenshot({ path: `${OUT}/monthdays-today-390.png`, fullPage: true });
+}
+step('привычка по числам месяца: разовая, «заранее» и блок «Скоро» на Сегодня');
+
 await browser.close();
 if (errors.length) {
   console.log('Ошибки в консоли браузера:\n' + [...new Set(errors)].join('\n'));

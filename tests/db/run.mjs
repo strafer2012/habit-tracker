@@ -678,6 +678,36 @@ await test('вечерняя сводка: сколько сделано и чт
   assert.match(m[0].body, /^Осталось: .*Планка/);
   assert.equal(claim().length, 0);
 });
+await test('по числам месяца: правила расписания проверяет база', async () => {
+  const bad = [
+    { title: 'x', schedule_type: 'monthdays', month_days: [] },
+    { title: 'x', schedule_type: 'monthdays', month_days: [33] },
+    { title: 'x', schedule_type: 'monthdays', month_days: [5], month_repeat: false },
+    { title: 'x', schedule_type: 'monthdays', month_days: [5], remind_before: 2 },
+  ];
+  for (const b of bad) assert.ok((await B.from('habits').insert(b)).error, JSON.stringify(b));
+  const h = ok(await B.from('habits').insert({ title: 'Оплата', category: 'Дела', schedule_type: 'monthdays',
+    month_days: [5, 16, 32], start_date: '2026-11-01', sort_order: 80 }).select().single());
+  const sched = (d) => psql(`select public.is_scheduled(h, '${d}') from habits h where id = '${h.id}';`) === 't';
+  assert.equal(sched('2026-12-05'), true);
+  assert.equal(sched('2026-12-06'), false);
+  assert.equal(sched('2027-02-28'), true, 'последний день февраля');
+  ok(await B.from('habits').update({ month_repeat: false, end_date: '2026-12-16' }).eq('id', h.id));
+  assert.equal(sched('2026-12-16'), true);
+  assert.equal(sched('2027-01-05'), false, 'разовая после end_date не планируется');
+  ok(await B.from('habits').update({ archived_at: today, end_date: null, month_repeat: true }).eq('id', h.id));
+});
+await test('«Напомнить заранее» приходит за N дней и один раз', async () => {
+  const dt = new Date(today + 'T00:00:00Z'); dt.setUTCDate(dt.getUTCDate() + 3);
+  const h = ok(await B.from('habits').insert({ title: 'Платёж по кредиту', category: 'Дела', schedule_type: 'monthdays',
+    month_days: [dt.getUTCDate()], remind_before: 3, sort_order: 81 }).select().single());
+  psql(`update habits set remind_at = ${localNow} where id = '${h.id}';`);
+  const m = claim();
+  assert.equal(m.length, 1);
+  assert.equal(m[0].title, '📅 Через 3 дня: Платёж по кредиту');
+  assert.equal(claim().length, 0, 'повторно не приходит');
+  ok(await B.from('habits').update({ archived_at: today }).eq('id', h.id));
+});
 await test('тестовое уведомление уходит на устройства участника', async () => {
   assert.equal(ok(await B.rpc('push_test')), 1);
   const m = claim();

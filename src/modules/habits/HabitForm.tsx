@@ -5,7 +5,8 @@ import { IconArchive } from '../../lib/icons';
 import type { Habit, ScheduleType } from '../../lib/types';
 import { CategoryPicker, ScheduleFields } from './HabitFields';
 import { CopiedFrom } from './CopiedFrom';
-import { ReminderField } from './ReminderField';
+import { AdvanceField, ReminderField } from './ReminderField';
+import { oneOffEnd } from '../../lib/schedule';
 import { allCategories } from './categories';
 
 export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | null; onClose: () => void; defaultStart: string }) {
@@ -16,6 +17,9 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
   const [type, setType] = useState<ScheduleType>(habit?.schedule_type ?? 'daily');
   const [weekdays, setWeekdays] = useState<number[]>(habit?.weekdays ?? [1, 3, 5]);
   const [times, setTimes] = useState(habit?.times_per_week ?? 3);
+  const [monthDays, setMonthDays] = useState<number[]>(habit?.month_days ?? []);
+  const [repeat, setRepeat] = useState(habit?.month_repeat ?? true);
+  const [before, setBefore] = useState<number | null>(habit?.remind_before ?? null);
   const [start, setStart] = useState(habit?.start_date ?? defaultStart);
   const [pause, setPause] = useState(!!habit?.pause_from);
   const [pauseFrom, setPauseFrom] = useState(habit?.pause_from ?? today());
@@ -31,6 +35,13 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
     const t = title.trim();
     if (!t) return toast('Напиши название');
     if (type === 'weekdays' && weekdays.length === 0) return toast('Выбери хотя бы один день недели');
+    if (type === 'monthdays' && monthDays.length === 0) return toast('Выбери хотя бы одно число месяца');
+    const days = type === 'monthdays' ? [...monthDays].sort((a, b) => a - b) : [];
+    const oneOff = type === 'monthdays' && !repeat;
+    const sameDays = habit?.schedule_type === 'monthdays' && habit.month_repeat === false && habit.end_date
+      && (habit.month_days ?? []).join() === days.join();
+    const t0 = today();
+    const endDate = !oneOff ? null : sameDays ? habit!.end_date! : oneOffEnd(days, start > t0 ? start : t0);
     const cat = (newCat.trim() || category).slice(0, 30);
     setBusy(true);
     const ok = await saveHabit({
@@ -40,6 +51,10 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
       schedule_type: type,
       weekdays: type === 'weekdays' ? [...weekdays].sort() : [],
       times_per_week: type === 'times_per_week' ? times : null,
+      month_days: days,
+      month_repeat: !oneOff,
+      end_date: endDate,
+      remind_before: type === 'monthdays' ? before : null,
       start_date: start,
       pause_from: pause ? pauseFrom : null,
       pause_to: pause && pauseTo ? pauseTo : null,
@@ -67,7 +82,8 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
 
       {habit?.copied_from && <CopiedFrom id={habit.copied_from} />}
       <CategoryPicker cats={cats} category={category} setCategory={setCategory} newCat={newCat} setNewCat={setNewCat} />
-      <ScheduleFields type={type} setType={setType} weekdays={weekdays} setWeekdays={setWeekdays} times={times} setTimes={setTimes} />
+      <ScheduleFields type={type} setType={setType} weekdays={weekdays} setWeekdays={setWeekdays} times={times} setTimes={setTimes}
+        monthDays={monthDays} setMonthDays={setMonthDays} repeat={repeat} setRepeat={setRepeat} />
 
       <Field label="Считать с даты">
         <input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
@@ -84,6 +100,7 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
       </div>
 
       <ReminderField on={remind} setOn={setRemind} time={remindAt} setTime={setRemindAt} />
+      {type === 'monthdays' && <AdvanceField value={before} onChange={setBefore} at={remind ? remindAt : '10:00'} />}
 
       <Field label="Заметка">
         <textarea className="input py-3 min-h-[80px]" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
