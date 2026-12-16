@@ -30,6 +30,7 @@
  "function my_summary authenticated",
  "function nickname_free anon",
  "function nickname_free authenticated",
+ "function notifications_archive authenticated",
  "function public_habits authenticated",
  "function push_public_key authenticated",
  "function push_subscribe authenticated",

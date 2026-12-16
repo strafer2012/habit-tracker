@@ -387,6 +387,20 @@ await test('участник не может создавать уведомле
   bad(await B.from('admin_notifications').insert({ kind: 'new_user', text: 'x' }), 'insert');
   bad(await A.from('admin_notifications').insert({ kind: 'new_user', text: 'x' }), 'insert admin');
 });
+await test('архив уведомлений: своё — в архив и обратно, чужое и админское участнику нельзя', async () => {
+  const [an] = ok(await A.from('admin_notifications').select('id').is('archived_at', null).limit(1));
+  const [bn] = ok(await B.from('user_notifications').select('id').limit(1));
+  assert.ok(an && bn, 'есть уведомления для проверки');
+  bad(await B.from('user_notifications').update({ archived_at: new Date().toISOString() }).eq('id', bn.id), 'update напрямую');
+  assert.ok((await B.rpc('notifications_archive', { p_user: [], p_admin: [an.id], p_archive: true })).error, 'админское — только админу');
+  assert.equal(ok(await C.rpc('notifications_archive', { p_user: [bn.id], p_admin: [], p_archive: true })), 0, 'чужое не трогается');
+  assert.equal(ok(await B.rpc('notifications_archive', { p_user: [bn.id], p_admin: [], p_archive: true })), 1);
+  assert.ok(ok(await B.from('user_notifications').select('archived_at').eq('id', bn.id).single()).archived_at);
+  assert.equal(ok(await A.rpc('notifications_archive', { p_user: [], p_admin: [an.id], p_archive: true })), 1);
+  assert.equal(ok(await A.rpc('notifications_archive', { p_user: [], p_admin: [an.id], p_archive: false })), 1, 'вернуть');
+  assert.equal(ok(await B.rpc('notifications_archive', { p_user: [bn.id], p_admin: [], p_archive: false })), 1);
+  assert.equal(ok(await B.from('user_notifications').select('archived_at').eq('id', bn.id).single()).archived_at, null);
+});
 await test('админ отмечает уведомления прочитанными', async () => {
   const t = new Date().toISOString();
   ok(await A.from('settings').update({ notes_read_at: t }).eq('user_id', aId));

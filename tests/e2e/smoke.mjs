@@ -274,6 +274,29 @@ await A.p.screenshot({ path: `${OUT}/bell-390.png` });
 await A.p.keyboard.press('Escape');
 step('участник взял себе публичную привычку, у автора — уведомление в колокольчике');
 
+// ---------- архив уведомлений ----------
+{
+  const dlg = A.p.getByRole('dialog');
+  const copied = 'Боб теперь тоже делает твою привычку «Йога»';
+  await A.p.getByRole('button', { name: /Уведомления/ }).click();
+  await dlg.getByRole('listitem').filter({ hasText: copied }).getByRole('button', { name: 'В архив' }).click();
+  await dlg.getByRole('listitem').filter({ hasText: copied }).waitFor({ state: 'detached' });
+  await dlg.getByRole('button', { name: /^Архив/ }).click();
+  const inArch = dlg.getByRole('listitem').filter({ hasText: copied });
+  await inArch.waitFor();
+  await A.p.screenshot({ path: `${OUT}/bell-archive-390.png`, fullPage: true });
+  await inArch.getByRole('button', { name: 'Вернуть' }).click();
+  await dlg.getByRole('listitem').filter({ hasText: copied }).getByRole('button', { name: 'В архив' }).waitFor();
+  await dlg.getByRole('button', { name: /Всё в архив/ }).click();
+  await dlg.getByText(/Пока пусто/).waitFor();
+  await A.p.keyboard.press('Escape');
+  await A.p.reload();
+  await A.p.getByRole('button', { name: /Уведомления/ }).click();
+  await dlg.getByText(/Пока пусто/).waitFor();
+  await A.p.keyboard.press('Escape');
+}
+step('уведомления: в архив по одному и все сразу, архив открывается, «Вернуть»');
+
 // ---------- «Как набираются очки» ----------
 await A.p.goto(`${BASE}#/today`);
 await A.p.getByRole('button', { name: /Как набираются очки/ }).click();
