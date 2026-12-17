@@ -3,7 +3,8 @@ import { person, syncPeople, usePeopleVersion } from '../../lib/people';
 import { supabase, errText } from '../../lib/supabase';
 import { useStore, isAdmin } from '../../lib/store';
 import { Avatar, Sheet, toast } from '../../lib/ui';
-import { IconClose, IconEdit, IconReply, IconSend, IconShield, IconTrash } from '../../lib/icons';
+import { IconClose, IconEdit, IconEye, IconReply, IconSend, IconShield, IconTrash } from '../../lib/icons';
+import { markChatSeen } from './useChatUnread';
 import { ModerationSheet } from '../admin/ModerationSheet';
 
 export const EMOJIS = ['🔥', '💪', '👏', '❤️', '😂'] as const;
@@ -48,6 +49,8 @@ export function ChatScreen() {
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [mod, setMod] = useState<{ id: string; nick: string } | null>(null);
+  const [views, setViews] = useState<Record<number, number>>({});
+  const [viewers, setViewers] = useState<{ id: number; list: { user_id: string; nickname: string }[] | null } | null>(null);
   const blocked = status ? status.muted : !!s.profile?.blocked;
   const cooldown = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
 
@@ -110,6 +113,7 @@ export function ChatScreen() {
           const m = p.new as Msg;
           setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
           void loadPeople([m.user_id]);
+          if (document.visibilityState === 'visible') markChatSeen();
         } else if (p.eventType === 'UPDATE') {
           const m = p.new as Msg;
           setMsgs((prev) => prev.map((x) => (x.id === m.id ? m : x)));
@@ -128,6 +132,31 @@ export function ChatScreen() {
       .subscribe();
     return () => { alive = false; void ch.unsubscribe(); };
   }, [loadPeople, me]);
+
+  // «👁 N»: сколько участников видели сообщение. Обновляем при заходе, раз в 30 с и при возвращении в приложение
+  const idsKey = msgs.filter((m) => m.kind === 'user' && !m.deleted_at).map((m) => m.id).slice(-300).join(',');
+  useEffect(() => {
+    if (!idsKey) return;
+    const ids = idsKey.split(',').map(Number);
+    const load = async () => {
+      const { data } = await supabase.rpc('chat_views', { p_ids: ids });
+      if (data) setViews((prev) => ({ ...prev, ...Object.fromEntries((data as { id: number; views: number }[]).map((r) => [r.id, r.views])) }));
+    };
+    void load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30000);
+    const vis = () => { if (document.visibilityState === 'visible') { markChatSeen(); void load(); } };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+  }, [idsKey]);
+
+  async function openViewers(m: Msg) {
+    setViewers({ id: m.id, list: null });
+    const { data, error } = await supabase.rpc('chat_viewers', { p_id: m.id });
+    if (error) { toast(errText(error)); setViewers(null); return; }
+    const list = data as { user_id: string; nickname: string }[];
+    void loadPeople(list.map((v) => v.user_id));
+    setViewers({ id: m.id, list });
+  }
 
   // держим кеш в актуальном состоянии
   useEffect(() => { cache.msgs = msgs; }, [msgs]);
@@ -233,7 +262,12 @@ export function ChatScreen() {
                         </span>
                       )}
                       {m.deleted_at ? 'Сообщение удалено' : m.text}
-                      <span className="block text-[10px] text-muted mt-0.5 text-right">
+                      <span className="flex items-center justify-end gap-1 text-[10px] text-muted mt-0.5">
+                        {!m.deleted_at && views[m.id] !== undefined && (
+                          <span className="inline-flex items-center gap-0.5 mr-1" aria-label={`Видели: ${views[m.id]}`}>
+                            <IconEye size={12} /><span className="tabular-nums">{views[m.id]}</span>
+                          </span>
+                        )}
                         {m.edited_at && !m.deleted_at && 'изменено · '}
                         {new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
                       </span>
@@ -330,6 +364,11 @@ export function ChatScreen() {
               {menu.user_id === me && menu.kind === 'user' && (
                 <button className="btn-ghost justify-start" onClick={() => { setEditing(menu); setReplyTo(null); setText(menu.text); setMenu(null); }}><IconEdit size={20} /> Изменить</button>
               )}
+              {isAdmin() && menu.kind === 'user' && (
+                <button className="btn-ghost justify-start" onClick={() => { void openViewers(menu); setMenu(null); }}>
+                  <IconEye size={20} /> Кто видел{views[menu.id] !== undefined ? ` (${views[menu.id]})` : ''}
+                </button>
+              )}
               {isAdmin() && menu.user_id !== me && menu.kind === 'user' && (
                 <button className="btn-ghost justify-start" onClick={() => { setMod({ id: menu.user_id, nick: name(menu.user_id) }); setMenu(null); }}>
                   <IconShield size={20} /> Модерация: {name(menu.user_id)}
@@ -344,6 +383,18 @@ export function ChatScreen() {
       </Sheet>
 
       {mod && <ModerationSheet userId={mod.id} nickname={mod.nick} onClose={() => setMod(null)} />}
+
+      <Sheet open={!!viewers} onClose={() => setViewers(null)} title="Кто видел сообщение">
+        {viewers && (viewers.list === null ? <div className="text-muted py-2">Загрузка…</div>
+          : viewers.list.length === 0 ? <div className="text-muted py-2">Пока никто, кроме автора.</div>
+          : viewers.list.map((v) => (
+            <div key={v.user_id} className="flex items-center gap-3 py-2">
+              <Avatar value={person(v.user_id)?.avatar} size={36} />
+              <span className="font-medium">{v.nickname}</span>
+            </div>
+          )))}
+        {viewers?.list && viewers.list.length > 0 && <p className="text-xs text-muted mt-2">Видели — открывали чат после того, как сообщение появилось. Видно только админу.</p>}
+      </Sheet>
 
       <Sheet open={!!who} onClose={() => setWho(null)} title={who ? `Реакция ${who.emoji}` : ''}>
         {who && reactions.filter((r) => r.message_id === who.msg && r.emoji === who.emoji).map((r) => (

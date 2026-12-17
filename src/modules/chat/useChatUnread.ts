@@ -23,9 +23,18 @@ export function useChatUnread(onChat: boolean): number {
   useEffect(() => {
     if (!onChat) return;
     setUnread(0);
-    void updateSettings({ chat_read_at: new Date().toISOString() });
-    return () => { void updateSettings({ chat_read_at: new Date().toISOString() }); };
+    markChatSeen(true);
+    return () => markChatSeen(true);
   }, [onChat]);
 
   return enabled ? unread : 0;
+}
+
+let lastSeen = 0;
+/** Отметить, что чат прочитан до текущего момента (для счётчика непрочитанных и «👁» у сообщений) */
+export function markChatSeen(force = false) {
+  if (!force && Date.now() - lastSeen < 5000) return;
+  lastSeen = Date.now();
+  const now = new Date().toISOString();
+  void updateSettings({ chat_read_at: now, chat_seen_at: now });
 }

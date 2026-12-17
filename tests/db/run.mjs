@@ -749,6 +749,21 @@ await test('галочка «Показывать меня в рейтинге»
   assert.ok(lb.some((x) => x.nickname === `Dan${rnd}`), 'виден другим в рейтинге');
 });
 
+console.log('Просмотры в чате');
+await test('«👁»: считаются только открывшие чат после сообщения, автор не считается', async () => {
+  const m = ok(await A.from('chat_messages').insert({ text: `просмотры ${rnd}` }).select().single());
+  const v0 = ok(await C.rpc('chat_views', { p_ids: [m.id] }));
+  assert.deepEqual(v0, [{ id: m.id, views: 0 }], 'регистрация без захода в чат — не просмотр');
+  ok(await A.from('settings').update({ chat_seen_at: new Date().toISOString() }).eq('user_id', aId));
+  assert.equal(ok(await C.rpc('chat_views', { p_ids: [m.id] }))[0].views, 0, 'автор не считается');
+  ok(await B.from('settings').update({ chat_seen_at: new Date(Date.now() + 1000).toISOString() }).eq('user_id', bId));
+  assert.equal(ok(await C.rpc('chat_views', { p_ids: [m.id] }))[0].views, 1);
+  const who = ok(await A.rpc('chat_viewers', { p_id: m.id }));
+  assert.deepEqual(who.map((x) => x.nickname), [`Bob${rnd}`]);
+  bad(await B.rpc('chat_viewers', { p_id: m.id }), 'кто видел — только админ');
+  bad(await mk().rpc('chat_views', { p_ids: [m.id] }), 'аноним');
+});
+
 console.log(`\n${passed} пройдено, ${failures.length} упало`);
 if (failures.length) process.exit(1);
 process.exit(0);

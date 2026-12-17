@@ -20,6 +20,8 @@
  "function chat_ack_warning authenticated",
  "function chat_my_status authenticated",
  "function chat_unread authenticated",
+ "function chat_viewers authenticated",
+ "function chat_views authenticated",
  "function check_invite anon",
  "function check_invite authenticated",
  "function copy_habit authenticated",

@@ -53,6 +53,7 @@ export interface Settings {
   soft_streak: boolean;
   auto_posts: boolean;
   chat_read_at: string;
+  chat_seen_at?: string | null;
   notes_read_at?: string;
   summary_at?: string | null; // вечерняя сводка пушем, null — выключена
   rating_asked?: boolean;     // уже решал про участие в рейтинге

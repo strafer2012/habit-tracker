@@ -229,6 +229,18 @@ await A.p.waitForTimeout(1500);
 assert.equal(await A.p.getByText('Боб').count(), 0, 'Боб не включил участие — не виден');
 step('рейтинг: участник без согласия не виден другим, себя видит');
 
+// ---------- «👁» просмотры: Боб видел ответ админа (вышел из чата), админ видит кто ----------
+await A.p.goto(`${BASE}#/chat`);
+const msgA = A.p.getByRole('button', { name: /Красавчик!/ });
+await msgA.getByLabel('Видели: 1').waitFor({ timeout: 15000 });
+await msgA.click();
+await A.p.getByRole('dialog').getByRole('button', { name: /Кто видел \(1\)/ }).click();
+await A.p.getByRole('dialog').getByText('Боб').waitFor({ timeout: 10000 });
+await A.p.screenshot({ path: `${OUT}/chat-viewers-390.png` });
+await A.p.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
+await A.p.getByRole('dialog').waitFor({ state: 'detached' });
+step('чат: «👁 1» у сообщения, админ видит, кто прочитал');
+
 // ---------- офлайн ----------
 await B.p.goto(`${BASE}#/today`);
 await B.p.getByText(/из 2/).waitFor();
