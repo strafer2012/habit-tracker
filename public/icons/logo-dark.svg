@@ -1,18 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="120 120 840 840">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
-    <clipPath id="c"><rect x="120" y="120" width="840" height="840" rx="190"/></clipPath>
+    <clipPath id="c"><rect width="100" height="100" rx="23"/></clipPath>
     <radialGradient id="bge" cx="0.5" cy="0.3" r="0.8"><stop offset="0" stop-color="#14503a"/><stop offset="0.58" stop-color="#0b2a1f"/><stop offset="1" stop-color="#071510"/></radialGradient>
     <radialGradient id="glow" cx="0.72" cy="0.2" r="0.55"><stop offset="0" stop-color="#4a3a1a" stop-opacity="0.6"/><stop offset="1" stop-color="#0b2a1f" stop-opacity="0"/></radialGradient>
     <linearGradient id="lt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2d07c"/><stop offset="1" stop-color="#d4a03c"/></linearGradient>
-    <linearGradient id="lb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d4a03c"/><stop offset="1" stop-color="#f2d07c"/></linearGradient>
-    <pattern id="st" width="46" height="46" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><path d="M0 0V46" stroke="#d9a640" stroke-opacity="0.07" stroke-width="2"/></pattern>
   </defs>
   <g clip-path="url(#c)">
-    <rect x="0" y="0" width="1080" height="1080" fill="url(#bge)"/>
-    <rect x="0" y="0" width="1080" height="1080" fill="url(#glow)"/>
-    <rect x="0" y="0" width="1080" height="1080" fill="url(#st)"/>
+    <rect width="100" height="100" fill="url(#bge)"/>
+    <rect width="100" height="100" fill="url(#glow)"/>
   </g>
-  <rect x="121" y="121" width="838" height="838" rx="189" fill="none" stroke="#d9a640" stroke-opacity="0.25" stroke-width="2"/>
-  <g fill="url(#lt)"><path d="M278 395H497V464H360V515H489V581H360V686H278Z"/><path d="M535 395H650C737 395 796 452 796 540C796 629 737 686 650 686H535ZM616 462V619H645C692 619 714 591 714 540C714 490 692 462 645 462Z" fill-rule="evenodd"/></g>
-  <rect x="425" y="751" width="230" height="13" rx="6.5" fill="url(#lb)"/>
+  <rect x="0.1" y="0.1" width="99.8" height="99.8" rx="22.9" fill="none" stroke="#d9a640" stroke-opacity="0.25" stroke-width="0.25"/>
+  <g fill="url(#lt)">
+    <rect x="22" y="16.5" width="56" height="8" rx="2"/>
+    <path d="M27 24.5H73Q67.75 33.25 62 34H38Q32.25 33.25 27 24.5Z"/>
+    <path d="M38 35H62L64.75 77.5H35.25Z"/>
+    <rect x="27" y="78.5" width="46" height="5" rx="1.75"/>
+    <rect x="20.5" y="84.5" width="59" height="5.5" rx="1.75"/>
+  </g>
 </svg>

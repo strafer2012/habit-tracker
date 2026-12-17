@@ -14,9 +14,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Формула Дисциплины — трекер привычек',
-        short_name: 'Формула',
-        description: 'Трекер привычек «Формулы Дисциплины»: отметил, закрыл.',
+        name: 'Опора — трекер привычек',
+        short_name: 'Опора',
+        description: 'Опора — трекер привычек от «Формулы Дисциплины»: отметил, закрыл.',
         lang: 'ru',
         start_url: base,
         scope: base,

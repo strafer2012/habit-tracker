@@ -7,7 +7,7 @@ self.addEventListener('push', (event) => {
   const actions = d.token
     ? (d.actions || []).map((a) => (a === 'done' ? { action: 'done', title: '✓ Сделал' } : { action: 'snooze', title: '⏰ Через час' }))
     : [];
-  event.waitUntil(self.registration.showNotification(d.title || 'Формула Дисциплины', {
+  event.waitUntil(self.registration.showNotification(d.title || 'Опора', {
     body: d.body || '',
     tag: d.tag || undefined,
     renotify: Boolean(d.tag),

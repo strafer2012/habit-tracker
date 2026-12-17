@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { supabase, errText, authLinkError } from '../../lib/supabase';
 import { Field } from '../../lib/ui';
-import { Logo } from '../../lib/Logo';
+import { Logo, Wordmark } from '../../lib/Logo';
 
 export function LoginScreen() {
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(() =>
@@ -59,12 +59,12 @@ export function LoginScreen() {
   return (
     <div className="min-h-screen flex flex-col justify-center px-5 py-10 pt-safe pb-safe">
       <div className="max-w-sm w-full mx-auto">
-        <div className="flex items-center gap-3 mb-6">
-          <Logo size={56} />
-          <span className="flex flex-col leading-[1.1]">
-            <span className="text-[11px] font-bold tracking-[0.18em] text-goldink">ФОРМУЛА</span>
-            <span className="text-xl font-extrabold tracking-tight">Дисциплины</span>
-          </span>
+        <div className="mb-6">
+          <div className="flex items-center" role="img" aria-label="Опора — Формула Дисциплины">
+            <Logo size={56} />
+            <Wordmark big />
+          </div>
+          <div className="text-muted text-sm mt-2">трекер привычек</div>
         </div>
         <h1 className="h1 mb-2">{mode === 'login' ? 'Вход' : mode === 'forgot' ? 'Сброс пароля' : 'Регистрация'}</h1>
         <p className="text-muted mb-8">

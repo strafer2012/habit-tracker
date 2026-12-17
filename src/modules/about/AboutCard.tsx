@@ -28,8 +28,8 @@ export function AboutCard() {
         <div className="flex items-center gap-3.5">
           <Logo size={52} />
           <div className="min-w-0">
-            <div id="about-title" className="text-lg font-extrabold tracking-tight">Формула Дисциплины</div>
-            <div className="text-sm text-muted">Трекер привычек · версия {__APP_VERSION__}</div>
+            <div id="about-title" className="text-lg font-extrabold tracking-tight">Опора</div>
+            <div className="text-sm text-muted">Трекер привычек от «Формулы Дисциплины» · версия {__APP_VERSION__}</div>
             <button className="text-sm text-sel font-semibold underline min-h-[32px]" onClick={() => {
               checkForUpdate(true);
               toast('Проверяю… Если есть новая версия, приложение перезапустится само');

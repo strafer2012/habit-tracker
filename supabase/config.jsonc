@@ -285,14 +285,14 @@
       // Письмо «Сброс пароля» (в боевом проекте тот же текст вставлен в панели Supabase — см. docs/password-reset-setup.md)
       "template": {
         "recovery": {
-          "subject": "Сброс пароля — Формула Дисциплины",
+          "subject": "Сброс пароля — Опора",
           "content_path": "./supabase/templates/recovery.html"
         }
       },
       "notification": {
         "password_changed": {
           "enabled": true,
-          "subject": "Пароль изменён — Формула Дисциплины",
+          "subject": "Пароль изменён — Опора",
           "content_path": "./supabase/templates/password_changed.html"
         }
       },
