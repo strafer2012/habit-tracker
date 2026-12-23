@@ -10,6 +10,8 @@ import { SummaryCard } from '../xp/SummaryCard';
 import { RatingInvite } from './RatingInvite';
 import { StarterTemplates } from '../habits/StarterTemplates';
 import { CircleNo, groupByCategory, useHabitNumbers } from '../habits/categories';
+import { soonEvents, type YearEvent } from '../../lib/events';
+import { EventButtons, EventForm, EventRow, EventsToday, shortDate } from '../events/Events';
 import { fireConfetti } from './celebrate';
 
 const MAX_BACK = 2; // доотметка вчера и позавчера; старые дни — через календарь
@@ -34,6 +36,8 @@ export function TodayScreen() {
     .map((h) => ({ h, d: nextOccurrence(h, today, 7) }))
     .filter((x): x is { h: Habit; d: ISODate } => !!x.d)
     .sort((a, b) => a.d.localeCompare(b.d)), [s.habits, today]);
+  const soonEv = useMemo(() => soonEvents(s.events, today, 7), [s.events, today]);
+  const [event, setEvent] = useState<YearEvent | 'new' | null>(null);
   const doneCount = planned.filter((h) => s.done.has(key(h.id, day))).length;
 
   const streaks = useMemo(() => {
@@ -107,6 +111,8 @@ export function TodayScreen() {
         ><IconRight /></button>
       </div>
 
+      {back === 0 && <EventsToday onOpen={setEvent} />}
+
       <div className="card p-4 mb-4">
         <div className="flex items-baseline justify-between mb-3">
           <div className="text-2xl font-extrabold tabular-nums">
@@ -147,9 +153,11 @@ export function TodayScreen() {
         </Group>
       )}
 
-      {back === 0 && soon.length > 0 && (
+      {back === 0 && soon.length + soonEv.length > 0 && (
         <Group id="__soon" title="📅 Скоро">
-          {soon.map(({ h, d }) => (
+          {[...soon, ...soonEv].sort((a, b) => a.d.localeCompare(b.d)).map((x) => ('e' in x ? (
+            <EventRow key={x.e.id} e={x.e} d={x.d} onOpen={setEvent} />
+          ) : (({ h, d }) => (
             <div key={h.id} className="w-full min-h-[52px] flex items-center gap-3 px-4 py-2.5 rounded-2xl border bg-surface border-line">
               <span className="shrink-0 w-8 h-8 rounded-full grid place-items-center border-2 border-dashed border-muted/40 text-xs font-bold text-muted tabular-nums">
                 {Number(d.slice(8))}
@@ -160,9 +168,11 @@ export function TodayScreen() {
                 <span className="block text-muted">{inDays(today, d)}</span>
               </span>
             </div>
-          ))}
+          ))(x)))}
         </Group>
       )}
+      {back === 0 && <EventButtons onOpen={setEvent} />}
+      {event && <EventForm event={event === 'new' ? null : event} onClose={() => setEvent(null)} />}
 
       {notToday.length > 0 && (
         <Group id="__not_today" title="Не сегодня" defaultCollapsed muted>
@@ -175,9 +185,6 @@ export function TodayScreen() {
     </div>
   );
 }
-
-const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-const shortDate = (d: ISODate) => `${Number(d.slice(8))} ${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]}`;
 
 function Group({ id, title, count, children, defaultCollapsed = false, muted = false }: {
   id: string; title: string; count?: string; children: React.ReactNode; defaultCollapsed?: boolean; muted?: boolean;

@@ -6,6 +6,7 @@ import { supabase, isNetworkError, errText } from './supabase';
 import { addDays, todayIn, type ISODate } from './dates';
 import { unknownSchedule } from './schedule';
 import { checkForUpdate } from './update';
+import type { YearEvent } from './events';
 import type { Habit, Profile, Settings, Summary, Theme } from './types';
 import { applyTheme } from './theme';
 import { dropPushOnSignOut } from './push';
@@ -21,6 +22,7 @@ export interface State {
   profile: Profile | null;
   settings: Settings | null;
   habits: Habit[];
+  events: YearEvent[];        // дни рождения, годовщины (раз в год)
   done: Set<string>;          // ключи `${habitId}|${date}` выполненных отметок
   pending: Op[];              // не отправленные в облако отметки
   syncing: boolean;
@@ -31,7 +33,7 @@ export interface State {
 }
 
 let state: State = {
-  status: 'loading', userId: null, email: null, profile: null, settings: null, habits: [],
+  status: 'loading', userId: null, email: null, profile: null, settings: null, habits: [], events: [],
   done: new Set(), pending: [], syncing: false, online: typeof navigator === 'undefined' ? true : navigator.onLine,
   summary: null, flags: {}, loadedAt: 0,
 };
@@ -68,7 +70,7 @@ function saveCache() {
   if (!state.userId) return;
   try {
     localStorage.setItem(cacheKey(state.userId), JSON.stringify({
-      profile: state.profile, settings: state.settings, habits: state.habits,
+      profile: state.profile, settings: state.settings, habits: state.habits, events: state.events,
       done: [...state.done], summary: state.summary, flags: state.flags, cursor: syncCursor,
     }));
   } catch { /* переполнение — не критично */ }
@@ -83,7 +85,7 @@ function loadCache(uid: string) {
     if (c) {
       const done = new Set<string>(c.done);
       for (const op of q) op.done ? done.add(key(op.habit_id, op.date)) : done.delete(key(op.habit_id, op.date));
-      set({ profile: c.profile, settings: c.settings, habits: c.habits, done, summary: c.summary, flags: c.flags || {}, pending: q });
+      set({ profile: c.profile, settings: c.settings, habits: c.habits, events: c.events ?? [], done, summary: c.summary, flags: c.flags || {}, pending: q });
       syncCursor = typeof c.cursor === 'string' ? c.cursor : null;
       return true;
     }
@@ -130,12 +132,13 @@ export async function refresh() {
   const uid = state.userId;
   if (!uid) return;
   try {
-    const [p, s, h, d, f] = await Promise.all([
+    const [p, s, h, d, f, ev] = await Promise.all([
       supabase.from('profiles').select('*').eq('user_id', uid).single(),
       supabase.from('settings').select('*').eq('user_id', uid).single(),
       supabase.from('habits').select('*').eq('user_id', uid).order('sort_order').order('created_at'),
       fetchLogs(uid),
       supabase.from('feature_flags').select('*'),
+      supabase.from('events').select(EVENT_COLS).limit(200),
     ]);
     if (p.error) throw p.error;
     if (s.error) throw s.error;
@@ -144,7 +147,7 @@ export async function refresh() {
     for (const op of state.pending) op.done ? done.add(key(op.habit_id, op.date)) : done.delete(key(op.habit_id, op.date));
     const flags: Record<string, Flag> = {};
     (f.data || []).forEach((x: Flag) => { flags[x.key] = x; });
-    set({ profile: p.data, settings: s.data, habits: h.data, done, flags, online: true, loadedAt: Date.now() });
+    set({ profile: p.data, settings: s.data, habits: h.data, events: (ev.data as YearEvent[] | null) ?? state.events, done, flags, online: true, loadedAt: Date.now() });
     applyTheme(p.data.theme);
     saveCache();
     void refreshSummary();
@@ -236,6 +239,27 @@ export async function saveHabit(h: Partial<Habit> & { id?: string }): Promise<Ha
   return data as Habit;
 }
 
+// ---------------- события раз в год ----------------
+const EVENT_COLS = 'id, title, kind, month, day, year, remind_at, remind_before';
+export async function saveEvent({ id, ...patch }: Omit<YearEvent, 'id'> & { id?: string }): Promise<boolean> {
+  const q = id
+    ? supabase.from('events').update(patch).eq('id', id).select(EVENT_COLS).single()
+    : supabase.from('events').insert(patch).select(EVENT_COLS).single();
+  const { data, error } = await q;
+  if (error) { toast(errText(error)); return false; }
+  const e = data as YearEvent;
+  set({ events: [...state.events.filter((x) => x.id !== e.id), e] });
+  saveCache();
+  return true;
+}
+export async function deleteEvent(id: string): Promise<boolean> {
+  const { error } = await supabase.from('events').delete().eq('id', id);
+  if (error) { toast(errText(error)); return false; }
+  set({ events: state.events.filter((x) => x.id !== id) });
+  saveCache();
+  return true;
+}
+
 /** Разовые привычки «по числам» после последней даты уходят в архив (история остаётся) */
 async function archiveFinished() {
   const t = today();
@@ -324,7 +348,7 @@ async function onSession(uid: string | null, email: string | null) {
     syncCursor = null;
     flagsChannel?.unsubscribe();
     flagsChannel = null;
-    set({ status: 'signedOut', userId: null, email: null, profile: null, settings: null, habits: [], done: new Set(), pending: [], summary: null });
+    set({ status: 'signedOut', userId: null, email: null, profile: null, settings: null, habits: [], events: [], done: new Set(), pending: [], summary: null });
     return;
   }
   set({ userId: uid, email });

@@ -540,7 +540,7 @@ await test('участник не может модерировать, чита�
 
 console.log('Безопасность (аудит)');
 // Прямой SQL к локальной базе — для проверки прав и сценариев, недоступных через API.
-const dbContainer = execSync("docker ps --format '{{.Names}}'", { encoding: 'utf8' }).split('\n').find((n) => n.startsWith('supabase_db_'));
+const dbContainer = process.env.DB_CONTAINER || execSync("docker ps --format '{{.Names}}'", { encoding: 'utf8' }).split('\n').find((n) => n.startsWith('supabase_db_'));
 const psql = (sql) => execSync(`docker exec -i ${dbContainer} psql -U postgres -At -v ON_ERROR_STOP=1`, { input: sql, encoding: 'utf8' }).trim();
 
 await test('через public_profiles нельзя менять, удалять и создавать профили', async () => {
@@ -779,6 +779,28 @@ await test('ответ в чате: колокольчик и пуш адрес�
   psql(`insert into chat_messages (user_id, text, reply_to) select '${bId}', 'смотри https://spam.example.com', ${r.id};`);
   assert.equal((await replies(A)).length, 0, 'скрытый фильтром ответ не уведомляет');
   ok(await B.from('settings').update({ chat_reply_push: true }).eq('user_id', bId));
+});
+await test('события раз в год: только свои, проверка даты, пуш в день и заранее по одному разу', async () => {
+  const md = (d) => ({ month: Number(d.slice(5, 7)), day: Number(d.slice(8)) });
+  const y = Number(today.slice(0, 4));
+  const e = ok(await B.from('events').insert({ title: 'ДР мамы', kind: 'birthday', ...md(today), year: y - 61 }).select().single());
+  const in3 = addDays(today, 3);
+  const e2 = ok(await B.from('events').insert({ title: 'Свадьба', kind: 'anniversary', ...md(in3), year: Number(in3.slice(0, 4)) - 2, remind_before: 3 }).select().single());
+  assert.equal(ok(await A.from('events').select('id')).length, 0, 'чужие события не видны даже админу');
+  assert.equal(ok(await C.from('events').update({ title: 'взлом' }).eq('id', e.id).select()).length, 0);
+  assert.equal(ok(await C.from('events').delete().eq('id', e.id).select()).length, 0);
+  assert.ok((await C.from('events').insert({ title: 'x', month: 1, day: 1, user_id: bId })).error, 'за другого нельзя');
+  assert.ok((await mk().from('events').select('id')).error, 'аноним');
+  for (const b of [{ month: 2, day: 30 }, { month: 4, day: 31 }, { month: 13, day: 1 }, { month: 1, day: 0 }, { month: 1, day: 1, remind_before: 2 }, { month: 1, day: 1, kind: 'x' }]) {
+    assert.ok((await B.from('events').insert({ title: 'x', ...b })).error, JSON.stringify(b));
+  }
+  psql(`update events set remind_at = ${localNow} where user_id = '${bId}';`);
+  const m = claim();
+  assert.deepEqual(m.map((x) => [x.title, x.body]).sort(), [
+    ['🎂 Сегодня: ДР мамы', 'Исполняется 61 год'], ['📅 Через 3 дня: Свадьба', '2 года']].sort());
+  assert.equal(claim().length, 0, 'повторно не приходит');
+  assert.equal(psql("select public.event_on(2::smallint, 29::smallint, '2027-02-28'), public.event_on(2::smallint, 29::smallint, '2028-02-28');"), 't|f');
+  ok(await B.from('events').delete().in('id', [e.id, e2.id]));
 });
 await test('отписка устройства', async () => {
   ok(await B.rpc('push_unsubscribe', { p_endpoint: `https://push.example.com/${rnd}` }));

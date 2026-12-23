@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import { getState, fullResync } from '../../lib/store';
+import type { YearEvent } from '../../lib/events';
 import type { Habit } from '../../lib/types';
 
 interface LogRow { habit_id: string; date: string; done: boolean; note: string | null; xp?: number }
@@ -38,7 +39,7 @@ export async function exportJSON() {
     app: 'habit-tracker', version: 1, exported_at: new Date().toISOString(),
     profile: s.profile && { nickname: s.profile.nickname, theme: s.profile.theme },
     settings: s.settings && { timezone: s.settings.timezone, soft_streak: s.settings.soft_streak },
-    habits: s.habits, logs, xp_events: xp ?? [],
+    habits: s.habits, events: s.events, logs, xp_events: xp ?? [],
   };
   download(`habits-${stamp()}.json`, JSON.stringify(payload, null, 2), 'application/json');
 }
@@ -86,6 +87,14 @@ export async function importJSON(file: File): Promise<string> {
     const { error } = await supabase.from('habit_logs').upsert(logs.slice(i, i + 500), { onConflict: 'habit_id,date' });
     if (error) throw error;
   }
+  // события: уже существующие (то же название и дата) не дублируем
+  const have = new Set(s.events.map((e) => `${e.title}|${e.month}|${e.day}`));
+  const events = ((data.events ?? []) as YearEvent[]).filter((e) => !have.has(`${e.title}|${e.month}|${e.day}`))
+    .map(({ title, kind, month, day, year, remind_at, remind_before }) => ({ title, kind, month, day, year, remind_at, remind_before }));
+  if (events.length) {
+    const { error } = await supabase.from('events').insert(events);
+    if (error) throw error;
+  }
   await fullResync();
-  return `Импортировано: ${created} новых привычек, ${logs.length} отметок`;
+  return `Импортировано: ${created} новых привычек, ${logs.length} отметок${events.length ? `, ${events.length} событий` : ''}`;
 }

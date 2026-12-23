@@ -4,15 +4,15 @@ import { navigate } from '../../lib/router';
 import { pushState, type PushState } from '../../lib/push';
 
 /** Напоминание о привычке: время по местному часовому поясу */
-export function ReminderField({ on, setOn, time, setTime }: {
-  on: boolean; setOn: (v: boolean) => void; time: string; setTime: (t: string) => void;
+export function ReminderField({ on, setOn, time, setTime, hint }: {
+  on: boolean; setOn: (v: boolean) => void; time: string; setTime: (t: string) => void; hint?: string;
 }) {
   const [push, setPush] = useState<PushState>('loading');
   useEffect(() => { void pushState().then(setPush); }, []);
   return (
     <div className="card px-4 mb-4">
       <Toggle checked={on} onChange={setOn} label="⏰ Напоминание"
-        hint="Придёт пушем на телефон, только если привычка ещё не отмечена." />
+        hint={hint ?? 'Придёт пушем на телефон, только если привычка ещё не отмечена.'} />
       {on && (
         <div className="pb-4">
           <label className="flex items-center justify-between gap-3">

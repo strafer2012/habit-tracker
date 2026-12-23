@@ -371,6 +371,38 @@ step('напоминание у привычки и вечерняя сводк�
 }
 step('привычка по числам месяца: разовая, «заранее» и блок «Скоро» на Сегодня');
 
+// ---------- события раз в год ----------
+const plus = (n) => { const d = new Date(TODAY + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+async function addEvent(kind, title, date, year) {
+  await A.p.getByRole('button', { name: 'Событие', exact: true }).click();
+  const f = A.p.getByRole('dialog');
+  await f.getByRole('button', { name: kind }).click();
+  await f.getByLabel('Название').fill(title);
+  await f.getByLabel('Месяц').selectOption(String(Number(date.slice(5, 7))));
+  await f.getByLabel('День', { exact: true }).selectOption(String(Number(date.slice(8))));
+  await f.getByLabel('Год').fill(String(year));
+  await f.getByRole('button', { name: 'За 3 дня' }).click();
+  if (kind === 'День рождения') await A.p.screenshot({ path: `${OUT}/event-form-390.png` });
+  await f.getByRole('button', { name: 'Добавить' }).click();
+  await f.waitFor({ state: 'detached' });
+}
+await A.p.goto(`${BASE}#/today`);
+await addEvent('Годовщина', 'Годовщина свадьбы', TODAY, Number(TODAY.slice(0, 4)) - 10);
+await A.p.getByText('сегодня · 10 лет').waitFor();
+const in4 = plus(4);
+await addEvent('День рождения', 'День рождения мамы', in4, Number(in4.slice(0, 4)) - 60);
+const soonEv = A.p.locator('section').filter({ hasText: 'Скоро' });
+await soonEv.getByText('исполнится 60 лет').waitFor();
+await noHScroll(A.p, 'события');
+await A.p.screenshot({ path: `${OUT}/events-today-390.png`, fullPage: true });
+await A.p.reload();
+await A.p.getByRole('button', { name: 'Все события (2)' }).click();
+A.p.once('dialog', (d) => d.accept());
+await A.p.getByRole('dialog').getByRole('button', { name: /Годовщина свадьбы/ }).click();
+await A.p.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
+await A.p.getByText('сегодня · 10 лет').waitFor({ state: 'detached' });
+step('события: карточка в сам день, «Скоро», список, удаление');
+
 // ---------- карточка привычки ----------
 await A.p.goto(`${BASE}#/habits`);
 await A.p.getByRole('button', { name: /Дыхательная практика/ }).first().click();
