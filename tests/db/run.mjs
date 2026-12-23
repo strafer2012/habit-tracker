@@ -733,6 +733,53 @@ await test('тестовое уведомление уходит на устро
   assert.equal(ok(await C.rpc('push_test')), 0, 'у C нет устройств');
   assert.equal(claim().length, 0);
 });
+await test('ответ в чате: колокольчик и пуш адресату, себе — нет, при открытом чате пуша нет', async () => {
+  const fast = () => psql("alter table chat_messages disable trigger user; update chat_messages set created_at = created_at - interval '3 minutes'; alter table chat_messages enable trigger user;");
+  const ripe = () => psql("update push_outbox set created_at = now() - interval '20 seconds';");
+  const replies = async (c) => ok(await c.from('user_notifications').select('id, text, body, message_id').eq('kind', 'chat_reply').order('id'));
+  claim();
+  ok(await B.from('settings').update({ chat_seen_at: new Date(Date.now() - 60000).toISOString() }).eq('user_id', bId));
+  fast();
+  const q = ok(await B.from('chat_messages').insert({ text: `вопрос ${rnd}` }).select().single());
+  const r = ok(await A.from('chat_messages').insert({ text: `ответ ${rnd}`, reply_to: q.id }).select().single());
+  const n = await replies(B);
+  assert.equal(n.length, 1);
+  assert.match(n[0].text, /^Alex.* отвечает тебе в чате$/);
+  assert.equal(n[0].body, `ответ ${rnd}`);
+  assert.equal(n[0].message_id, r.id);
+  assert.equal((await replies(C)).length, 0, 'другим не видно');
+  assert.equal(psql('select public.push_pending();'), 'f', 'первые 10 секунд ждём');
+  ripe();
+  let m = claim();
+  assert.equal(m.length, 1);
+  assert.match(m[0].title, /Alex.* отвечает тебе$/);
+  assert.equal(m[0].url, `#/chat/${r.id}`);
+  assert.equal(claim().length, 0, 'второй раз не приходит');
+  // чат открыт
+  ok(await A.from('chat_messages').insert({ text: `ещё ${rnd}`, reply_to: q.id }));
+  ok(await B.from('settings').update({ chat_seen_at: new Date().toISOString() }).eq('user_id', bId));
+  ripe();
+  assert.equal(claim().length, 0, 'видел в чате — пуша нет');
+  psql('delete from push_outbox;');
+  // выключатель
+  ok(await B.from('settings').update({ chat_reply_push: false, chat_seen_at: new Date(Date.now() - 60000).toISOString() }).eq('user_id', bId));
+  const r3 = ok(await A.from('chat_messages').insert({ text: `третий ${rnd}`, reply_to: q.id }).select().single());
+  ripe();
+  assert.equal(claim().length, 0, 'пуш выключен');
+  assert.equal((await replies(B)).length, 3, 'в колокольчике остаётся');
+  // правка, удаление, ответ самому себе, скрытый фильтром
+  ok(await A.from('chat_messages').update({ text: 'поправил' }).eq('id', r3.id));
+  assert.equal((await replies(B))[2].body, 'поправил');
+  ok(await A.from('chat_messages').update({ deleted_at: new Date().toISOString() }).eq('id', r3.id));
+  assert.equal((await replies(B)).length, 2, 'удалённый ответ убран');
+  fast();
+  ok(await B.from('chat_messages').insert({ text: `сам себе ${rnd}`, reply_to: q.id }));
+  assert.equal((await replies(B)).length, 2);
+  fast();
+  psql(`insert into chat_messages (user_id, text, reply_to) select '${bId}', 'смотри https://spam.example.com', ${r.id};`);
+  assert.equal((await replies(A)).length, 0, 'скрытый фильтром ответ не уведомляет');
+  ok(await B.from('settings').update({ chat_reply_push: true }).eq('user_id', bId));
+});
 await test('отписка устройства', async () => {
   ok(await B.rpc('push_unsubscribe', { p_endpoint: `https://push.example.com/${rnd}` }));
   assert.equal(ok(await B.from('push_subscriptions').select('id')).length, 0);

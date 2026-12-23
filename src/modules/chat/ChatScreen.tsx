@@ -30,6 +30,12 @@ const cache = {
 };
 const OVERLAP_MS = 5 * 60 * 1000;
 
+/** #/chat/<id> — открыть чат на конкретном сообщении (из пуша или колокольчика) */
+function targetFromHash(): { id: number } | null {
+  const id = /^#\/chat\/(\d+)$/.exec(location.hash)?.[1];
+  return id ? { id: Number(id) } : null;
+}
+
 export function ChatScreen() {
   const s = useStore();
   const me = s.userId!;
@@ -44,7 +50,9 @@ export function ChatScreen() {
   const [who, setWho] = useState<{ msg: number; emoji: string } | null>(null);
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
+  const [target, setTarget] = useState(targetFromHash);
+  const [flash, setFlash] = useState<number | null>(null);
+  const stick = useRef(!target);
   const [status, setStatus] = useState<MyStatus | null>(null);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -162,6 +170,43 @@ export function ChatScreen() {
   useEffect(() => { cache.msgs = msgs; }, [msgs]);
   useEffect(() => { cache.reactions = reactions; }, [reactions]);
 
+  // переход к сообщению: докачать, если его нет в загруженных, прокрутить и подсветить
+  useEffect(() => {
+    const on = () => { const t = targetFromHash(); if (t) { stick.current = false; setTarget(t); } };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const hasTarget = !!target && msgs.some((m) => m.id === target.id);
+  useEffect(() => {
+    if (!target || loading) return;
+    let alive = true;
+    const finish = () => { history.replaceState(history.state, '', '#/chat'); setTarget(null); };
+    if (!hasTarget) {
+      void supabase.from('chat_messages').select('*').gte('id', target.id - 20).order('id').limit(500).then(({ data, error }) => {
+        if (!alive) return;
+        const list = (data ?? []) as Msg[];
+        if (error || !list.some((m) => m.id === target.id)) { toast(error ? errText(error) : 'Это сообщение уже недоступно'); finish(); return; }
+        void loadPeople(list.map((m) => m.user_id));
+        setMsgs((prev) => {
+          const byId = new Map([...prev, ...list].map((m) => [m.id, m]));
+          return [...byId.values()].sort((a, b) => a.id - b.id);
+        });
+      });
+      return () => { alive = false; };
+    }
+    const t = setTimeout(() => {
+      document.getElementById(`msg-${target.id}`)?.scrollIntoView({ block: 'center' });
+      setFlash(target.id);
+      finish();
+    }, 80);
+    return () => { alive = false; clearTimeout(t); };
+  }, [target, hasTarget, loading, loadPeople]);
+  useEffect(() => {
+    if (flash === null) return;
+    const t = setTimeout(() => setFlash(null), 4000);
+    return () => clearTimeout(t);
+  }, [flash]);
+
   // автопрокрутка вниз, если пользователь и так внизу
   useLayoutEffect(() => {
     if (stick.current) bottomRef.current?.scrollIntoView({ block: 'end' });
@@ -240,7 +285,7 @@ export function ChatScreen() {
           const counts = EMOJIS.map((e) => ({ e, n: rs.filter((r) => r.emoji === e).length, mine: rs.some((r) => r.emoji === e && r.user_id === me) })).filter((x) => x.n > 0);
           const quoted = m.reply_to ? byId.get(m.reply_to) : null;
           return (
-            <div key={m.id}>
+            <div key={m.id} id={`msg-${m.id}`}>
               {newDay && <div className="text-center text-xs text-muted my-3">{new Date(m.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</div>}
               {m.kind === 'system' ? (
                 <div className="text-center my-2">
@@ -253,7 +298,7 @@ export function ChatScreen() {
                     {showHead && <div className="text-xs text-muted mb-0.5 px-1">{name(m.user_id)}</div>}
                     <button
                       onClick={() => !m.deleted_at && setMenu(m)}
-                      className={`text-left rounded-2xl px-3.5 py-2 break-words whitespace-pre-wrap max-w-full
+                      className={`text-left rounded-2xl px-3.5 py-2 break-words whitespace-pre-wrap max-w-full transition-shadow duration-500 ${flash === m.id ? 'ring-4 ring-sel/60' : ''}
                         ${m.deleted_at ? 'italic text-muted bg-surface border border-line/60' : own ? 'bg-sel/20 border border-sel/30' : 'bg-surface border border-line/60'}`}
                     >
                       {quoted && !m.deleted_at && (

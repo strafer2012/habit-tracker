@@ -213,6 +213,15 @@ await A.p.getByPlaceholder('Сообщение').fill('Красавчик!');
 await A.p.getByRole('button', { name: 'Отправить' }).click();
 await B.p.getByText('Красавчик!').waitFor({ timeout: 10000 });
 await B.p.screenshot({ path: `${OUT}/chat-390.png` });
+// ответ именно Бобу — запись в колокольчике, кнопка ведёт к сообщению в чате
+await B.p.goto(`${BASE}#/today`);
+await B.p.getByRole('button', { name: /^Уведомления/ }).click();
+await B.p.getByRole('dialog').getByText(/Александр отвечает тебе в чате/).waitFor({ timeout: 10000 });
+await B.p.screenshot({ path: `${OUT}/bell-reply-390.png` });
+await B.p.getByRole('dialog').getByRole('button', { name: /Открыть в чате/ }).first().click();
+await B.p.locator('[id^=msg-] .ring-4').getByText('Красавчик!').waitFor({ timeout: 10000 });
+await B.p.screenshot({ path: `${OUT}/chat-reply-390.png` });
+step('ответ в чате: уведомление в колокольчике открывает нужное сообщение');
 A.p.once('dialog', (d) => d.accept());
 await A.p.getByText('Всем привет! Сегодня всё сделал').first().click();
 await A.p.getByRole('dialog').getByRole('button', { name: /Удалить \(админ\)/ }).click();
@@ -331,7 +340,7 @@ await A.p.getByRole('dialog').getByLabel('Время напоминания').fi
 await A.p.getByRole('button', { name: 'Сохранить' }).click();
 await A.p.getByText(/⏰ 21:30/).waitFor();
 await A.p.goto(`${BASE}#/settings`);
-await A.p.locator('section').filter({ hasText: 'Вечерняя сводка' }).getByRole('switch').click();
+await A.p.getByRole('switch', { name: /Вечерняя сводка/ }).click();
 await A.p.getByLabel('Время сводки').waitFor();
 await A.p.screenshot({ path: `${OUT}/reminders-390.png`, fullPage: true });
 step('напоминание у привычки и вечерняя сводка сохраняются');

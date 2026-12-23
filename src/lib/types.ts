@@ -56,6 +56,7 @@ export interface Settings {
   chat_seen_at?: string | null;
   notes_read_at?: string;
   summary_at?: string | null; // вечерняя сводка пушем, null — выключена
+  chat_reply_push?: boolean;  // пуш, когда в чате ответили тебе
   rating_asked?: boolean;     // уже решал про участие в рейтинге
 }
 

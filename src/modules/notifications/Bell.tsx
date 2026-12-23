@@ -7,13 +7,16 @@ import { IconArchive, IconBell, IconDown } from '../../lib/icons';
 import { errText } from '../../lib/supabase';
 
 // Колокольчик в шапке — у всех участников.
-//  • user_notifications — личные (например, «X теперь тоже делает твою привычку»);
+//  • user_notifications — личные («X теперь тоже делает твою привычку», «X отвечает тебе в чате» — со ссылкой на сообщение);
 //  • admin_notifications — только у админа (новые участники, скрытые фильтром сообщения).
 // Один маркер прочтения: settings.notes_read_at.
 // Архив: уведомление можно убрать кнопкой «В архив» (или все сразу) и вернуть из архива.
 
-interface Note { key: string; id: number; src: 'u' | 'a'; text: string; created_at: string }
-interface Row { id: number; text: string; created_at: string }
+interface Row { id: number; text: string; created_at: string; body?: string | null; message_id?: number | null }
+interface Note extends Row { key: string; src: 'u' | 'a' }
+const COLS = { u: 'id, text, created_at, body, message_id', a: 'id, text, created_at' } as const;
+const toNote = (src: 'u' | 'a') => (r: Row): Note =>
+  ({ key: src + r.id, id: r.id, src, text: r.text, created_at: r.created_at, body: r.body, message_id: r.message_id });
 
 const LIMIT = 30;
 
@@ -44,27 +47,29 @@ export function Bell() {
   useEffect(() => {
     const uid = s.userId;
     if (!uid) return;
-    const as = (prefix: 'u' | 'a') => (r: Row): Note => ({ key: prefix + r.id, id: r.id, src: prefix, text: r.text, created_at: r.created_at });
     const load = (table: string, prefix: 'u' | 'a') => {
-      let q = supabase.from(table).select('id, text, created_at').is('archived_at', null)
+      let q = supabase.from(table).select(COLS[prefix]).is('archived_at', null)
         .order('created_at', { ascending: false }).limit(LIMIT);
       if (table === 'user_notifications') q = q.eq('user_id', uid);
-      void q.then(({ data }) => { if (data) setItems((xs) => merge(xs, (data as Row[]).map(as(prefix)))); });
+      void q.then(({ data }) => { if (data) setItems((xs) => merge(xs, (data as unknown as Row[]).map(toNote(prefix)))); });
     };
     load('user_notifications', 'u');
     if (admin) load('admin_notifications', 'a');
     let ch = supabase.channel('bell-' + uid)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'user_notifications', filter: `user_id=eq.${uid}` },
-        (p) => setItems((xs) => merge([as('u')(p.new as Row)], xs)));
+        (p) => setItems((xs) => merge([toNote('u')(p.new as Row)], xs)));
     if (admin) {
       ch = ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'admin_notifications' },
-        (p) => setItems((xs) => merge([as('a')(p.new as Row)], xs)));
+        (p) => setItems((xs) => merge([toNote('a')(p.new as Row)], xs)));
     }
     ch.subscribe();
     return () => { setItems([]); void ch.unsubscribe(); };
   }, [s.userId, admin]);
 
-  const isNew = (n: Note, ref: string | null) => !ref || Date.parse(n.created_at) > Date.parse(ref);
+  // ответ, который участник уже видел в открытом чате, новым не считается (5 с — запас на метку просмотра)
+  const chatSeen = s.settings?.chat_seen_at ? Date.parse(s.settings.chat_seen_at) + 5000 : 0;
+  const isNew = (n: Note, ref: string | null) => (!ref || Date.parse(n.created_at) > Date.parse(ref))
+    && !(n.message_id && chatSeen >= Date.parse(n.created_at));
   const unread = items.filter((n) => isNew(n, readAt)).length;
 
   const show = () => {
@@ -83,11 +88,11 @@ export function Bell() {
     const uid = s.userId;
     if (!uid) return;
     const get = async (table: string, src: 'u' | 'a') => {
-      let q = supabase.from(table).select('id, text, created_at').not('archived_at', 'is', null)
+      let q = supabase.from(table).select(COLS[src]).not('archived_at', 'is', null)
         .order('created_at', { ascending: false }).limit(50);
       if (table === 'user_notifications') q = q.eq('user_id', uid);
       const { data } = await q;
-      return ((data ?? []) as Row[]).map((r): Note => ({ key: src + r.id, id: r.id, src, text: r.text, created_at: r.created_at }));
+      return ((data ?? []) as unknown as Row[]).map(toNote(src));
     };
     const [u, a] = await Promise.all([get('user_notifications', 'u'), admin ? get('admin_notifications', 'a') : []]);
     setArchived([...u, ...a].sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at)));
@@ -112,6 +117,11 @@ export function Bell() {
       setArchived((xs) => (xs ?? []).filter((n) => !keys.has(n.key)));
       setItems((xs) => merge(list, xs));
     }
+  }
+
+  function openInChat(n: Note) {
+    close();
+    navigate('chat', String(n.message_id));
   }
 
   function toggleArchive() {
@@ -143,7 +153,7 @@ export function Bell() {
         )}
         {items.length === 0 ? (
           <p className="text-muted">
-            Пока пусто. Здесь появится, например, кто взял себе твою публичную привычку.
+            Пока пусто. Здесь появится, например, кто ответил тебе в чате или взял себе твою публичную привычку.
             {admin && ' А ещё — новые участники (и по какой ссылке пришли) и скрытые фильтром сообщения чата.'}
           </p>
         ) : (
@@ -153,8 +163,12 @@ export function Bell() {
                 <div className="flex items-start gap-2">
                   {isNew(n, seenBefore) && <span className="mt-2 w-2 h-2 shrink-0 rounded-full bg-gold" aria-label="новое" />}
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold break-words">{n.text}</div>
+                    <div className="font-semibold break-words">{n.message_id ? '💬 ' : ''}{n.text}</div>
+                    {n.body && <div className="text-sm text-soft break-words line-clamp-3 mt-0.5">«{n.body}»</div>}
                     <div className="text-xs text-muted mt-0.5">{when(n.created_at)}</div>
+                    {n.message_id && (
+                      <button className="min-h-[48px] -mb-3 pr-4 text-sm font-bold text-goldink" onClick={() => openInChat(n)}>Открыть в чате →</button>
+                    )}
                   </div>
                   <button className="shrink-0 w-11 h-11 -mr-1 -my-1 grid place-items-center rounded-full text-muted hover:text-ink"
                     aria-label="В архив" title="В архив" disabled={busy} onClick={() => void move([n], true)}>
@@ -181,6 +195,7 @@ export function Bell() {
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="break-words">{n.text}</div>
+                          {n.body && <div className="text-sm text-soft break-words line-clamp-2 mt-0.5">«{n.body}»</div>}
                           <div className="text-xs text-muted mt-0.5">{when(n.created_at)}</div>
                         </div>
                         <button className="shrink-0 btn-ghost !min-h-[40px] !px-3 text-sm" disabled={busy}

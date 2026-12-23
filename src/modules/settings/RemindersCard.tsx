@@ -97,6 +97,11 @@ export function RemindersCard() {
         )}
       </div>
 
+      <div className="border-t border-line/60">
+        <Toggle checked={st.chat_reply_push !== false} onChange={(v) => updateSettings({ chat_reply_push: v })}
+          label="💬 Ответы в чате" hint="Пуш, когда кто-то ответил именно тебе. Если чат открыт, не придёт. В колокольчике ответ останется в любом случае." />
+      </div>
+
       {isAndroid() && state === 'on' && (
         <p className="text-xs text-muted mt-2">Если напоминания опаздывают — сними для Chrome ограничения экономии батареи в настройках телефона.</p>
       )}
