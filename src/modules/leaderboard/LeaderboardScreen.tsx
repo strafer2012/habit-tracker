@@ -12,7 +12,7 @@ import { applyLite, person, usePeopleVersion } from '../../lib/people';
 
 type Period = 'week' | 'month' | 'all';
 type Metric = 'xp' | 'current' | 'best' | 'perfect';
-interface Row { rank: number; user_id: string; nickname: string; avatar_v: string | null; level: number | null; value: number; is_me: boolean }
+interface Row { rank: number; user_id: string; nickname: string; avatar_v: string | null; level: number | null; value: number; is_me: boolean; today_done?: number; today_planned?: number }
 
 const TOP = 30;
 const UNITS: Record<Metric, string> = { xp: 'XP', current: 'дн', best: 'дн', perfect: 'дн' };
@@ -77,24 +77,45 @@ export function LeaderboardScreen() {
           </>
         )}
       </div>
-      <p className="text-xs text-muted mt-4">Видны только ник, уровень, очки и серии. Названия привычек скрыты, если ты сам не сделал привычку публичной.</p>
+      <p className="text-xs text-muted mt-4">Видны только ник, уровень, очки, серии и сколько сделано за сегодня. Названия привычек скрыты, если ты сам не сделал привычку публичной.</p>
 
       {open && <PublicCard row={open} onClose={() => setOpen(null)} />}
     </Screen>
   );
 }
 
+/** Аватар в кольце прогресса за сегодня; без запланированных привычек кольца нет */
+function TodayRing({ r }: { r: Row }) {
+  const planned = r.today_planned ?? 0;
+  const p = planned ? Math.min(1, (r.today_done ?? 0) / planned) : 0;
+  const len = 2 * Math.PI * 22;
+  return (
+    <span className="relative w-12 h-12 grid place-items-center shrink-0">
+      {planned > 0 && (
+        <svg className="absolute inset-0 -rotate-90" viewBox="0 0 48 48" fill="none" strokeWidth="3.5" aria-hidden="true">
+          <circle cx="24" cy="24" r="22" className="stroke-line" />
+          {p > 0 && <circle cx="24" cy="24" r="22" className={p >= 1 ? 'stroke-done' : 'stroke-gold'}
+            strokeLinecap="round" strokeDasharray={`${len * p} ${len}`} />}
+        </svg>
+      )}
+      <Avatar value={person(r.user_id)?.avatar} size={38} />
+    </span>
+  );
+}
+
 function LbRow({ r, unit, onOpen }: { r: Row; unit: string; onOpen: () => void }) {
   const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : null;
+  const all = !!r.today_planned && r.today_done! >= r.today_planned;
   return (
     <button onClick={onOpen}
       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl border text-left min-h-[60px]
         ${r.is_me ? 'bg-sel/10 border-sel/50' : 'bg-surface border-line'}`}>
       <span className="w-8 text-center font-bold tabular-nums text-muted shrink-0">{medal ?? r.rank}</span>
-      <Avatar value={person(r.user_id)?.avatar} size={38} />
+      <TodayRing r={r} />
       <span className="flex-1 min-w-0">
         <span className="block font-semibold truncate">{r.nickname}{r.is_me && <span className="text-goldink"> · ты</span>}</span>
-        {r.level != null && <span className="block text-xs text-muted">уровень {r.level}</span>}
+        {r.level != null && <span className="block text-xs text-muted">уровень {r.level}{!!r.today_planned && <>
+          {' '}· <span className={`whitespace-nowrap ${all ? 'text-done font-semibold' : ''}`}>сегодня {r.today_done} из {r.today_planned}</span></>}</span>}
       </span>
       <span className="shrink-0 font-extrabold tabular-nums">{r.value}<span className="text-xs text-muted font-semibold ml-1">{unit}</span></span>
     </button>

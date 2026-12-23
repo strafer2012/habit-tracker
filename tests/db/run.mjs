@@ -203,7 +203,7 @@ await test('рейтинг показывает только участвующ�
   const lb = ok(await B.rpc('leaderboard', { period: 'week', metric: 'xp' }));
   assert.ok(lb.some((r) => r.user_id === bId && r.is_me));
   assert.ok(lb.some((r) => r.user_id === aId));
-  assert.deepEqual(Object.keys(lb[0]).sort(), ['avatar_v', 'is_me', 'level', 'nickname', 'rank', 'user_id', 'value']);
+  assert.deepEqual(Object.keys(lb[0]).sort(), ['avatar_v', 'is_me', 'level', 'nickname', 'rank', 'today_done', 'today_planned', 'user_id', 'value']);
 });
 await test('рейтинг ограничен по числу строк, своя строка есть всегда', async () => {
   const l = ok(await B.rpc('leaderboard', { period: 'all', metric: 'xp', max_rows: 1 }));
@@ -801,6 +801,17 @@ await test('события раз в год: только свои, провер
   assert.equal(claim().length, 0, 'повторно не приходит');
   assert.equal(psql("select public.event_on(2::smallint, 29::smallint, '2027-02-28'), public.event_on(2::smallint, 29::smallint, '2028-02-28');"), 't|f');
   ok(await B.from('events').delete().in('id', [e.id, e2.id]));
+});
+await test('рейтинг: «сегодня N из M» совпадает с отметками, «N раз в неделю» не считается', async () => {
+  const row = async () => ok(await B.rpc('leaderboard', { period: 'all', metric: 'xp' })).find((r) => r.is_me);
+  const r0 = await row();
+  const h = ok(await B.from('habits').insert({ title: 'Для рейтинга', category: 'Тело', sort_order: 60 }).select().single());
+  const w = ok(await B.from('habits').insert({ title: 'Недельная', category: 'Тело', schedule_type: 'times_per_week', times_per_week: 3, sort_order: 61 }).select().single());
+  assert.deepEqual([(await row()).today_done, (await row()).today_planned], [r0.today_done, r0.today_planned + 1]);
+  ok(await B.from('habit_logs').insert({ habit_id: h.id, user_id: bId, date: today, done: true }));
+  assert.equal((await row()).today_done, r0.today_done + 1);
+  ok(await B.from('habit_logs').delete().eq('habit_id', h.id));
+  psql(`delete from habits where id in ('${h.id}', '${w.id}');`);
 });
 await test('отписка устройства', async () => {
   ok(await B.rpc('push_unsubscribe', { p_endpoint: `https://push.example.com/${rnd}` }));

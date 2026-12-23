@@ -15,7 +15,7 @@ export function RatingInvite() {
     <section className="card p-4 mb-4 border-sel/60" aria-labelledby="rating-invite">
       <div id="rating-invite" className="font-bold text-lg">🏆 Участвовать в рейтинге?</div>
       <p className="text-sm text-muted mt-1 mb-3">
-        Другие участники увидят твой ник, уровень, очки и серии. Названия привычек скрыты. Выключить можно в Настройках.
+        Другие участники увидят твой ник, уровень, очки, серии и сколько сделано за сегодня. Названия привычек скрыты. Выключить можно в Настройках.
       </p>
       <div className="flex gap-2">
         <button className="btn-gold flex-1" onClick={() => void yes()}>Участвовать</button>

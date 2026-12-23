@@ -232,6 +232,8 @@ step('ответ с цитатой и удаление чужого сообще
 await B.p.goto(`${BASE}#/rating`);
 await B.p.getByText('Александр').waitFor();
 await B.p.getByText(/Боб · ты/).waitFor();
+await B.p.getByText(/^сегодня \d+ из \d+$/).first().waitFor();
+await noHScroll(B.p, 'рейтинг');
 await B.p.screenshot({ path: `${OUT}/rating-390.png`, fullPage: true });
 await A.p.goto(`${BASE}#/rating`);
 await A.p.waitForTimeout(1500);

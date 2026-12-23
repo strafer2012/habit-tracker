@@ -25,14 +25,15 @@ src/
     stats/             статистика
     xp/                уровень, очки, значки (данные считает сервер)
     leaderboard/       рейтинг
+    events/            дни рождения и годовщины (карточка, «Скоро», форма)
     chat/              чат и счётчик непрочитанных
     admin/             приглашения, участники, флаги, правила очков
     settings/          профиль, тема, часовой пояс, экспорт/импорт, пароль
     about/             «О проекте»: автор и ссылки на каналы (AboutCard)
 supabase/migrations/   версионные SQL-миграции (единственный способ менять схему)
-tests/unit/            vitest: серии, расписание, статистика
+tests/unit/            vitest: серии, расписание, статистика, события
 tests/db/run.mjs       интеграционные тесты базы: RLS, приглашения, очки, рейтинг, чат, флаги
-tests/e2e/smoke.mjs    сквозная проверка в браузере (Playwright), запускается вручную
+tests/e2e/smoke.mjs    сквозная проверка в браузере (Playwright), запускается и в CI при каждом пуше
 ```
 
 ## Команды
@@ -97,3 +98,17 @@ RPC `copy_habit(src, p_category, p_schedule_type, p_weekdays, p_times)` (миг�
 
 ## Пуш-напоминания
 Миграция 011: `habits.remind_at`, `settings.summary_at`, `push_subscriptions` (клиент — только rpc push_subscribe/unsubscribe/test/public_key), служебные push_sent/push_tokens/push_snoozes/push_outbox. Логика «кому пора» — `push_collect` (окно 30 мин, `habit_pending`), выдача — `push_claim` (с advisory lock). pg_cron `push-reminders` → `push_tick` → pg_net POST на Edge Function `supabase/functions/push` (Deno, npm:web-push + npm:postgres через SUPABASE_DB_URL, verify_jwt=false). Ключи VAPID и адрес функции — в `private.push_config`, их пишет сама функция (CI вызывает её после деплоя). Клиент: `src/lib/push.ts`, SW-обработчик `public/push-sw.js` (workbox.importScripts), UI — `settings/RemindersCard.tsx`, `habits/ReminderField.tsx`. Локально функцию можно запустить `deno run -A index.ts` с SUPABASE_DB_URL на локальную базу.
+
+## Чат: просмотры и ответы
+- «👁 N» (миграция 015): `chat_views(ids)` считает участников, у кого `settings.chat_seen_at` не раньше сообщения; ники видит только админ. Метку ставит `markChatSeen` в `chat/useChatUnread.ts` (не чаще раза в 5 с).
+- Ответ именно тебе (миграция 016): триггер `chat_reply_notify` пишет `user_notifications` (kind `chat_reply`, `body` — цитата, `message_id`) и, если включён `settings.chat_reply_push`, строку в `push_outbox` с `message_id`. `push_collect` ждёт 10 с и не шлёт, если `chat_seen_at` не раньше ответа. Скрытые (`hidden_reason`) ответы не уведомляют, удалённые — убирают уведомление. Маршрут `#/chat/<id>` открывает чат на сообщении и подсвечивает его.
+- `push_outbox.payload.url` задаёт, что откроется по нажатию (по умолчанию `#/settings`).
+
+## События раз в год
+Таблица `events` (миграция 017): birthday / anniversary / other, месяц + день, год необязателен, `remind_at` (null — без пушей), `remind_before` 1/3/7. Это не привычки: очки, серии и «N из M» их не видят. Своя RLS, настоящее удаление, лимит 200. Дата: `src/lib/events.ts` — зеркало SQL `event_on` (29 февраля → 28 в невисокосный год). Пуши — виды `event` / `event_advance` в `push_collect`, защита от повтора — `push_sent.event_id`.
+
+## Прогресс в рейтинге
+`leaderboard()` отдаёт `today_done` / `today_planned` из `day_summary` за локальный день участника (миграция 018). Расширяешь, что видно другим, — обнови тексты согласия (LoginScreen, RatingInvite, SettingsScreen, сноска в LeaderboardScreen) и предупреди участников уведомлением kind `info`.
+
+## Проверки локально
+`tests/db/run.mjs` берёт первый контейнер `supabase_db_*`; если запущено несколько стеков — задай `DB_CONTAINER`.

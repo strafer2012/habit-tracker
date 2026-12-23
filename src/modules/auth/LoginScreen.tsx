@@ -102,7 +102,7 @@ export function LoginScreen() {
                   onChange={(e) => setRating(e.target.checked)} />
                 <span>
                   <span className="block font-semibold">Показывать меня в рейтинге</span>
-                  <span className="block text-sm text-muted">Другие увидят ник, уровень и очки. Названия привычек скрыты. Можно выключить в Настройках.</span>
+                  <span className="block text-sm text-muted">Другие увидят ник, уровень, очки, серии и сколько сделано за сегодня. Названия привычек скрыты. Можно выключить в Настройках.</span>
                 </span>
               </label>
             </>

@@ -72,7 +72,7 @@ export function SettingsScreen() {
           label="Мягкая серия" hint="Можно пропустить один день, но не два подряд — серия не оборвётся." />
         {flagOn('leaderboard') && (
           <Toggle checked={p.show_in_leaderboard} onChange={(v) => { void updateProfile({ show_in_leaderboard: v }); void updateSettings({ rating_asked: true }); }}
-            label="Участвовать в рейтинге" hint="Другие увидят ник, уровень, очки и серии. Названия привычек скрыты." />
+            label="Участвовать в рейтинге" hint="Другие увидят ник, уровень, очки, серии и сколько сделано за сегодня. Названия привычек скрыты." />
         )}
         {flagOn('chat') && flagOn('chat_auto_posts') && (
           <Toggle checked={st.auto_posts} onChange={(v) => updateSettings({ auto_posts: v })}
