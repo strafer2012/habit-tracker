@@ -21,9 +21,12 @@ export function CategoryPicker({ cats, category, setCategory, newCat, setNewCat 
   );
 }
 
-/** Расписание: каждый день / по дням недели / N раз в неделю / по числам месяца */
-export function ScheduleFields({ type, setType, weekdays, setWeekdays, times, setTimes, monthDays, setMonthDays, repeat, setRepeat }: {
-  type: ScheduleType; setType: (t: ScheduleType) => void;
+/**
+ * Расписание: каждый день / по дням недели / по числам месяца.
+ * «Раз в неделю» (times_per_week) для новых привычек убран в 2.5.0; вкладка есть только у привычек, где он уже стоит (weekly).
+ */
+export function ScheduleFields({ type, setType, weekdays, setWeekdays, times, setTimes, monthDays, setMonthDays, repeat, setRepeat, weekly }: {
+  weekly?: boolean; type: ScheduleType; setType: (t: ScheduleType) => void;
   weekdays: number[]; setWeekdays: (w: number[]) => void;
   times: number; setTimes: (n: number) => void;
   monthDays: number[]; setMonthDays: (d: number[]) => void;
@@ -35,7 +38,7 @@ export function ScheduleFields({ type, setType, weekdays, setWeekdays, times, se
       <Segmented small value={type} onChange={setType} options={[
         { value: 'daily', label: 'Каждый день' },
         { value: 'weekdays', label: 'По дням' },
-        { value: 'times_per_week', label: 'N в нед.' },
+        ...(weekly ? [{ value: 'times_per_week' as const, label: 'За неделю' }] : []),
         { value: 'monthdays', label: 'По числам' },
       ]} />
       {type === 'weekdays' && (
@@ -56,7 +59,7 @@ export function ScheduleFields({ type, setType, weekdays, setWeekdays, times, se
       )}
       {type === 'times_per_week' && (
         <div className="flex items-center justify-between mt-3 card px-4 py-2">
-          <span>Раз в неделю</span>
+          <span>Раз в неделю, дни любые</span>
           <div className="flex items-center gap-3">
             <button type="button" className="w-11 h-11 rounded-full bg-surface2 text-xl" onClick={() => setTimes(Math.max(1, times - 1))} aria-label="Меньше">−</button>
             <span className="w-6 text-center text-xl font-bold tabular-nums">{times}</span>

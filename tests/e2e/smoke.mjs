@@ -385,7 +385,7 @@ async function addEvent(kind, title, date, year) {
   await f.getByLabel('Год').fill(String(year));
   await f.getByRole('button', { name: 'За 3 дня' }).click();
   if (kind === 'День рождения') await A.p.screenshot({ path: `${OUT}/event-form-390.png` });
-  await f.getByRole('button', { name: 'Добавить' }).click();
+  await f.getByRole('button', { name: 'Добавить', exact: true }).click();
   await f.waitFor({ state: 'detached' });
 }
 await A.p.goto(`${BASE}#/today`);
@@ -404,6 +404,21 @@ await A.p.getByRole('dialog').getByRole('button', { name: /Годовщина с
 await A.p.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
 await A.p.getByText('сегодня · 10 лет').waitFor({ state: 'detached' });
 step('события: карточка в сам день, «Скоро», список, удаление');
+await A.p.getByRole('button', { name: 'Событие', exact: true }).click();
+await A.p.getByRole('dialog').getByRole('button', { name: /из Google/ }).click();
+await A.p.getByRole('dialog').getByText('Из контактов').waitFor();
+await A.p.screenshot({ path: `${OUT}/import-help-390.png` });
+await A.p.getByLabel('Файл с днями рождения').setInputFiles({ name: 'contacts.vcf', mimeType: 'text/vcard', buffer: Buffer.from(
+  `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Анна Петрова\r\nBDAY:1990-05-12\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:Олег\r\nBDAY:--0703\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:Такси\r\nEND:VCARD\r\n`) });
+await A.p.getByText('12 мая 1990').waitFor();
+await A.p.getByRole('checkbox', { name: /Олег/ }).click();
+await noHScroll(A.p, 'импорт событий');
+await A.p.screenshot({ path: `${OUT}/import-list-390.png` });
+await A.p.getByRole('button', { name: 'Добавить 1 событие' }).click();
+await A.p.getByRole('button', { name: 'Все события (2)' }).click();
+await A.p.getByRole('dialog').getByText('Анна Петрова').waitFor();
+await A.p.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
+step('дни рождения из файла Google: выбор и добавление');
 
 // ---------- карточка привычки ----------
 await A.p.goto(`${BASE}#/habits`);

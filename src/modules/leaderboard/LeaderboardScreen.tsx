@@ -185,7 +185,7 @@ function TakeHabit({ habit, author, onBack, onClose }: { habit: PubHabit; author
   const s = useStore();
   const [category, setCategory] = useState(habit.category);
   const [newCat, setNewCat] = useState('');
-  const [type, setType] = useState<ScheduleType>(habit.schedule_type);
+  const [type, setType] = useState<ScheduleType>(habit.schedule_type === 'times_per_week' ? 'daily' : habit.schedule_type);
   const [weekdays, setWeekdays] = useState<number[]>(habit.weekdays?.length ? habit.weekdays : [1, 3, 5]);
   const [times, setTimes] = useState(habit.times_per_week ?? 3);
   const [monthDays, setMonthDays] = useState<number[]>(habit.month_days?.length ? habit.month_days : [1]);

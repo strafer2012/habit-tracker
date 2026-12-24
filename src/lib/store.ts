@@ -252,6 +252,14 @@ export async function saveEvent({ id, ...patch }: Omit<YearEvent, 'id'> & { id?:
   saveCache();
   return true;
 }
+/** Добавить сразу много (импорт дней рождения) */
+export async function addEvents(list: Omit<YearEvent, 'id'>[]): Promise<boolean> {
+  const { data, error } = await supabase.from('events').insert(list).select(EVENT_COLS);
+  if (error) { toast(errText(error)); return false; }
+  set({ events: [...state.events, ...(data as YearEvent[])] });
+  saveCache();
+  return true;
+}
 export async function deleteEvent(id: string): Promise<boolean> {
   const { error } = await supabase.from('events').delete().eq('id', id);
   if (error) { toast(errText(error)); return false; }

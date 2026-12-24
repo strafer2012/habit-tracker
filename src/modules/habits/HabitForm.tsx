@@ -83,7 +83,7 @@ export function HabitForm({ habit, onClose, defaultStart }: { habit: Habit | nul
       {habit?.copied_from && <CopiedFrom id={habit.copied_from} />}
       <CategoryPicker cats={cats} category={category} setCategory={setCategory} newCat={newCat} setNewCat={setNewCat} />
       <ScheduleFields type={type} setType={setType} weekdays={weekdays} setWeekdays={setWeekdays} times={times} setTimes={setTimes}
-        monthDays={monthDays} setMonthDays={setMonthDays} repeat={repeat} setRepeat={setRepeat} />
+        monthDays={monthDays} setMonthDays={setMonthDays} repeat={repeat} setRepeat={setRepeat} weekly={habit?.schedule_type === 'times_per_week'} />
 
       <Field label="Считать с даты">
         <input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} />

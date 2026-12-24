@@ -6,9 +6,10 @@ import { inDays } from '../../lib/schedule';
 import { eventIcon, eventYears, KINDS, maxDay, nextEventDate, type EventKind, type YearEvent } from '../../lib/events';
 import { IconPlus, IconTrash } from '../../lib/icons';
 import { Field, Sheet, toast } from '../../lib/ui';
+import { ImportSheet } from './ImportSheet';
+import { MONTHS } from './months';
 import { AdvanceField, ReminderField } from '../habits/ReminderField';
 
-const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 export const shortDate = (d: ISODate) => `${Number(d.slice(8))} ${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]}`;
 
@@ -59,6 +60,7 @@ export function EventRow({ e, d, onOpen }: { e: YearEvent; d: ISODate; onOpen: (
 export function EventButtons({ onOpen }: { onOpen: (e: YearEvent | 'new') => void }) {
   const s = useStore();
   const [all, setAll] = useState(false);
+  const [imp, setImp] = useState(false);
   const today = getToday();
   const list = s.events.map((e) => ({ e, d: nextEventDate(e, today) })).sort((a, b) => a.d.localeCompare(b.d));
   return (
@@ -69,8 +71,10 @@ export function EventButtons({ onOpen }: { onOpen: (e: YearEvent | 'new') => voi
         <div className="flex flex-col gap-2">
           {list.map(({ e, d }) => <EventRow key={e.id} e={e} d={d} onOpen={(x) => { setAll(false); onOpen(x); }} />)}
         </div>
+        <button className="btn-ghost w-full mt-3" onClick={() => { setAll(false); setImp(true); }}>🎂 Добавить из Google</button>
         <p className="text-xs text-muted mt-3">Повторяются каждый год. Отмечать не нужно, на очки и серию не влияют. Видны только тебе.</p>
       </Sheet>
+      {imp && <ImportSheet onClose={() => setImp(false)} />}
     </div>
   );
 }
@@ -86,6 +90,7 @@ export function EventForm({ event, onClose }: { event: YearEvent | null; onClose
   const [at, setAt] = useState(event?.remind_at?.slice(0, 5) ?? '10:00');
   const [before, setBefore] = useState<number | null>(event?.remind_before ?? null);
   const [busy, setBusy] = useState(false);
+  const [imp, setImp] = useState(false);
 
   async function submit() {
     const t = title.trim();
@@ -106,8 +111,12 @@ export function EventForm({ event, onClose }: { event: YearEvent | null; onClose
     if (await deleteEvent(event.id)) { toast('Событие удалено'); onClose(); }
   }
 
+  if (imp) return <ImportSheet onClose={onClose} />;
   return (
     <Sheet open onClose={onClose} title={event ? 'Изменить событие' : 'Новое событие'}>
+      {!event && (
+        <button type="button" className="btn-ghost w-full mb-4" onClick={() => setImp(true)}>🎂 Добавить дни рождения из Google</button>
+      )}
       <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Вид события">
         {KINDS.map((k) => (
           <button key={k.value} type="button" aria-pressed={kind === k.value}

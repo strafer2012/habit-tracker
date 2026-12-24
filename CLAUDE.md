@@ -57,7 +57,7 @@ npm run build           # tsc + сборка в dist/
 - **RLS**: в политиках `(select auth.uid())` и `(select public.flag_on(...))` — считаются один раз на запрос.
 - **Дата отметки — локальная дата пользователя** (`settings.timezone`, по умолчанию Asia/Bangkok). На сервере `user_today(uid)`, на клиенте `todayIn(tz)`. Будущие даты сервер отклоняет.
 - **Серии**: логика в двух местах — `src/lib/streaks.ts` и SQL `streak_calc`. Меняешь одну — меняй вторую и тесты.
-- **Расписание**: `src/lib/schedule.ts` — зеркало SQL `is_scheduled` / `month_day_match` (общие эталоны в `tests/fixtures/schedule.json`). Типы: daily, weekdays, times_per_week, monthdays (`month_days` 1..31, 32 = последний день; `month_repeat=false` + `end_date` — разовая, после `end_date` клиент архивирует).
+- **Расписание**: `src/lib/schedule.ts` — зеркало SQL `is_scheduled` / `month_day_match` (общие эталоны в `tests/fixtures/schedule.json`). Типы: daily, weekdays, times_per_week (с 2.5.0 новым привычкам не предлагается, старые работают; сервер поддерживает), monthdays (`month_days` 1..31, 32 = последний день; `month_repeat=false` + `end_date` — разовая, после `end_date` клиент архивирует).
 - Привычки не удаляются, только `archived_at` (дата). DELETE для `habits` отозван.
 - Регистрация: триггер `handle_new_user` на `auth.users` проверяет код из `raw_user_meta_data.invite_code`. Первый пользователь — админ, без кода, получает личный набор привычек (`seed_owner_habits`).
 - Приватность: чужие профили — только через view `public_profiles` (ник, аватар, уровень при участии в рейтинге). Рейтинг — функция `leaderboard()`; названия привычек — только `is_public` через `public_habits()`.
@@ -106,6 +106,7 @@ RPC `copy_habit(src, p_category, p_schedule_type, p_weekdays, p_times)` (миг�
 
 ## События раз в год
 Таблица `events` (миграция 017): birthday / anniversary / other, месяц + день, год необязателен, `remind_at` (null — без пушей), `remind_before` 1/3/7. Это не привычки: очки, серии и «N из M» их не видят. Своя RLS, настоящее удаление, лимит 200. Дата: `src/lib/events.ts` — зеркало SQL `event_on` (29 февраля → 28 в невисокосный год). Пуши — виды `event` / `event_advance` в `push_collect`, защита от повтора — `push_sent.event_id`.
+Импорт из Google — `src/lib/importEvents.ts` (vcf, csv, ics, zip; разбор только на клиенте) + `events/ImportSheet.tsx`. Год из .ics не берём: это начало повторов, а не год рождения.
 
 ## Прогресс в рейтинге
 `leaderboard()` отдаёт `today_done` / `today_planned` из `day_summary` за локальный день участника (миграция 018). Расширяешь, что видно другим, — обнови тексты согласия (LoginScreen, RatingInvite, SettingsScreen, сноска в LeaderboardScreen) и предупреди участников уведомлением kind `info`.
