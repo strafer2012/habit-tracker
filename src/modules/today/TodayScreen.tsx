@@ -12,7 +12,7 @@ import { Tiles, type Tile } from './Tiles';
 import { RatingInvite } from './RatingInvite';
 import { StarterTemplates } from '../habits/StarterTemplates';
 import { CircleNo, groupByCategory, useHabitNumbers } from '../habits/categories';
-import { eventIcon, soonEvents, type YearEvent } from '../../lib/events';
+import { soonEvents, type YearEvent } from '../../lib/events';
 import { EventForm, EventRow, EventsToday, shortDate } from '../events/Events';
 import { fireConfetti } from './celebrate';
 
@@ -108,8 +108,13 @@ export function TodayScreen() {
   const near = [...soon, ...soonEv].sort((a, b) => a.d.localeCompare(b.d));
   if (back === 0 && near.length > 0) {
     tiles.push({
-      id: '__soon', title: 'Скоро', sub: shortDate(near[0].d), subGold: true,
-      icon: <span className="h-[50px] text-[38px] leading-[50px]" aria-hidden="true">{'e' in near[0] ? eventIcon(near[0].e.kind) : '📅'}</span>,
+      id: '__soon', title: 'Скоро', // «послезавтра» на узком экране не помещается рядом с названием
+      sub: inDays(today, near[0].d).replace('послезавтра', 'через 2 дн'), subGold: true,
+      icon: (
+        <span className="w-[50px] h-[50px] rounded-full grid place-items-center border-2 border-dashed border-goldink/70 text-lg font-extrabold text-goldink tabular-nums">
+          {Number(near[0].d.slice(8))}
+        </span>
+      ),
       body: (
         <>
           {near.map((x) => ('e' in x

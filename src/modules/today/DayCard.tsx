@@ -42,8 +42,7 @@ export function DayCard({ parts, back }: { parts: RingPart[]; back: number }) {
         <span className="flex items-center gap-4 max-[379px]:gap-2.5">
           {ring}
           <span className="flex-1 min-w-0">
-            <Stat icon={<span className="w-[11px] h-[11px] rounded-full bg-done" />} label={`Уровень ${xp.level}`}
-              value={<span className="text-sm max-[379px]:text-[13px] tracking-tight">{inLevel}/{need}</span>} />
+            <Stat icon={<span className="w-[11px] h-[11px] rounded-full bg-done" />} label="Уровень" value={xp.level} />
             <Stat icon={<span className="text-lg leading-none font-extrabold">+</span>} label="Очки сегодня" value={`+${xp.xp_today}`} />
             <Stat icon={<IconFlame size={17} />} label="Идеальные дни" value={xp.win_current} />
             <Stat icon={<IconTrophy size={17} />} label="Лучшая серия" value={xp.win_best} />

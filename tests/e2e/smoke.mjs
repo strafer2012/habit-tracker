@@ -396,6 +396,7 @@ step('напоминание у привычки и вечерняя сводк�
   await dlg.getByRole('button', { name: 'Добавить' }).click();
   await A.p.getByText(`${n} числа · разово`).waitFor();
   await A.p.goto(`${BASE}#/today`);
+  await A.p.getByRole('button', { name: 'Скоро: через 4 дн' }).getByText(n, { exact: true }).waitFor();
   await openTile(A.p, 'Скоро');
   const soon = A.p.getByRole('region', { name: 'Скоро' });
   await soon.getByText('Оплата интернета').waitFor();
