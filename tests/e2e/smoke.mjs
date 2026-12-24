@@ -26,6 +26,13 @@ async function noHScroll(p, label) {
   const w = await p.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   assert.ok(w[0] <= w[1], `${label}: горизонтальная прокрутка ${w[0]} > ${w[1]}`);
 }
+// плитка группы на «Сегодня»: открыть, если закрыта
+async function openTile(p, title) {
+  const t = p.getByRole('button', { name: new RegExp(`^${title}: `) });
+  await t.waitFor();
+  if ((await t.getAttribute('aria-expanded')) !== 'true') await t.click();
+  await p.getByRole('region', { name: title }).waitFor();
+}
 const step = (s) => console.log('  •', s);
 const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 const DOW = ((new Date(TODAY + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1; // 1 = Пн
@@ -48,11 +55,15 @@ await A.p.screenshot({ path: `${OUT}/today-dark-360.png`, fullPage: true });
 await noHScroll(A.p, 'today 360');
 
 // Бокс только по субботам: в остальные дни он не в основном списке
-const main = await A.p.locator('section').filter({ hasText: 'Тело' }).first().innerText();
+await openTile(A.p, 'Тело');
+const main = await A.p.getByRole('region', { name: 'Тело' }).innerText();
 assert.equal(main.includes('Бокс'), DOW === 6, 'бокс в основном списке только в субботу');
 step(`расписание: бокс ${DOW === 6 ? 'сегодня в списке (суббота)' : 'в «Не сегодня»'}`);
 
 // Тап отмечает и снимает отметку
+await openTile(A.p, 'Блог');
+assert.equal(await A.p.getByRole('region', { name: 'Тело' }).count(), 0, 'открыта одна плитка');
+await A.p.screenshot({ path: `${OUT}/today-open-360.png`, fullPage: true });
 const row = A.p.getByRole('button', { name: /Пост в Telegram/ });
 await row.click();
 await A.p.getByText(new RegExp(`^${D0 + 1} из ${N}$`)).first().waitFor();
@@ -76,6 +87,7 @@ await A2.p.getByLabel('Email').fill(`alex_${rnd}@test.local`);
 await A2.p.getByLabel('Пароль').fill('secret-pass-123');
 await A2.p.locator('form button.btn-gold').click();
 await A2.p.getByText(new RegExp(`^${D0 + 1} из ${N}$`)).first().waitFor({ timeout: 15000 });
+await openTile(A2.p, 'Блог');
 await A.p.getByRole('button', { name: /Длинный YouTube/ }).click();
 await A.p.getByRole('button', { name: /Пост в Telegram/ }).click(); // снять
 await A.p.waitForTimeout(1500);
@@ -100,6 +112,22 @@ await A.p.reload();
 await A.p.getByText(new RegExp(`из ${N}$`)).first().waitFor();
 assert.equal(await A.p.evaluate(() => document.documentElement.dataset.theme), 'light');
 step('тема переключается и сохраняется после перезагрузки');
+
+// Верхняя карточка: с большими числами уровня строки не переносятся и не вылезают
+{
+  await A.p.route('**/rpc/my_summary', async (r) => {
+    const res = await r.fetch(); const j = await res.json();
+    await r.fulfill({ response: res, json: j.map((x) => ({ ...x, level: 15, level_floor: 10500, level_next: 12000, xp_total: 11734, xp_today: 270, win_current: 128, win_best: 128 })) });
+  });
+  await A.p.reload();
+  const card = A.p.getByRole('button', { name: /Уровень 15: 1234 из 1500/ });
+  await card.waitFor();
+  const bad = await card.evaluate((c) => { const m = c.getBoundingClientRect(); return [...c.querySelectorAll('span')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 || e.getBoundingClientRect().right > m.right).map((e) => e.textContent); });
+  assert.deepEqual(bad, [], 'строки карточки помещаются на 360 px');
+  await A.p.screenshot({ path: `${OUT}/daycard-big-360.png` });
+  await A.p.unroute('**/rpc/my_summary');
+  await A.p.reload();
+}
 
 // Все экраны на 360 и 390 без горизонтальной прокрутки
 for (const vp of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
@@ -133,7 +161,7 @@ step('календарь: тап по дню открывает правку');
 
 // Привычка: добавить, изменить, архивировать
 await A.p.goto(`${BASE}#/habits`);
-await A.p.getByRole('button', { name: /Добавить/ }).click();
+await A.p.getByRole('button', { name: 'Привычка', exact: true }).click();
 await A.p.getByLabel('Название').fill('Холодный душ');
 await A.p.getByRole('tab', { name: 'По дням' }).click();
 await A.p.getByRole('button', { name: 'Вт', exact: true }).click();
@@ -176,8 +204,10 @@ await B.p.screenshot({ path: `${OUT}/new-member-390.png`, fullPage: true });
 await B.p.getByRole('button', { name: 'Приседания' }).click();
 await B.p.getByRole('button', { name: 'Чтение' }).click();
 await B.p.getByRole('button', { name: /Добавить выбранные/ }).click();
-await B.p.getByText(/из 2/).waitFor();
+await B.p.getByText(/из 2/).first().waitFor();
+await openTile(B.p, 'Тело');
 await B.p.getByRole('button', { name: /Приседания/ }).click();
+await openTile(B.p, 'Голова');
 await B.p.getByRole('button', { name: /Чтение/ }).click();
 await B.p.getByText(/Всё на сегодня сделано/).first().waitFor();
 await B.p.locator('#confetti').waitFor({ state: 'attached', timeout: 3000 });
@@ -254,12 +284,12 @@ step('чат: «👁 1» у сообщения, админ видит, кто п
 
 // ---------- офлайн ----------
 await B.p.goto(`${BASE}#/today`);
-await B.p.getByText(/из 2/).waitFor();
+await B.p.getByText(/из 2/).first().waitFor();
 await B.c.setOffline(true);
 await B.p.getByRole('button', { name: /Чтение/ }).click();
 await B.p.getByRole('status', { name: 'не синхронизировано' }).waitFor();
 await B.p.reload().catch(() => {});
-await B.p.getByText(/из 2/).waitFor({ timeout: 10000 });
+await B.p.getByText(/из 2/).first().waitFor({ timeout: 10000 });
 step('без сети: приложение открывается из кеша, отметка в очереди');
 await B.c.setOffline(false);
 await B.p.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -353,7 +383,7 @@ step('напоминание у привычки и вечерняя сводк�
   const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 4);
   const n = String(d.getUTCDate());
   await A.p.goto(`${BASE}#/habits`);
-  await A.p.getByRole('button', { name: /Добавить/ }).click();
+  await A.p.getByRole('button', { name: 'Привычка', exact: true }).click();
   const dlg = A.p.getByRole('dialog');
   await dlg.getByLabel('Название').fill('Оплата интернета');
   await dlg.getByRole('tab', { name: 'По числам' }).click();
@@ -366,7 +396,8 @@ step('напоминание у привычки и вечерняя сводк�
   await dlg.getByRole('button', { name: 'Добавить' }).click();
   await A.p.getByText(`${n} числа · разово`).waitFor();
   await A.p.goto(`${BASE}#/today`);
-  const soon = A.p.locator('section').filter({ hasText: 'Скоро' });
+  await openTile(A.p, 'Скоро');
+  const soon = A.p.getByRole('region', { name: 'Скоро' });
   await soon.getByText('Оплата интернета').waitFor();
   await soon.getByText('через 4 дн').waitFor();
   await A.p.screenshot({ path: `${OUT}/monthdays-today-390.png`, fullPage: true });
@@ -388,22 +419,26 @@ async function addEvent(kind, title, date, year) {
   await f.getByRole('button', { name: 'Добавить', exact: true }).click();
   await f.waitFor({ state: 'detached' });
 }
-await A.p.goto(`${BASE}#/today`);
+await A.p.goto(`${BASE}#/habits`);
+await A.p.getByRole('tab', { name: 'События · 0' }).click();
 await addEvent('Годовщина', 'Годовщина свадьбы', TODAY, Number(TODAY.slice(0, 4)) - 10);
-await A.p.getByText('сегодня · 10 лет').waitFor();
 const in4 = plus(4);
 await addEvent('День рождения', 'День рождения мамы', in4, Number(in4.slice(0, 4)) - 60);
-const soonEv = A.p.locator('section').filter({ hasText: 'Скоро' });
-await soonEv.getByText('исполнится 60 лет').waitFor();
+await A.p.getByRole('tab', { name: 'События · 2' }).waitFor();
 await noHScroll(A.p, 'события');
+await A.p.screenshot({ path: `${OUT}/events-tab-390.png`, fullPage: true });
+await A.p.goto(`${BASE}#/today`);
+await A.p.getByText('сегодня · 10 лет').waitFor();
+await openTile(A.p, 'Скоро');
+await A.p.getByRole('region', { name: 'Скоро' }).getByText('исполнится 60 лет').waitFor();
 await A.p.screenshot({ path: `${OUT}/events-today-390.png`, fullPage: true });
+await A.p.getByRole('button', { name: /Все события/ }).click();
 await A.p.reload();
-await A.p.getByRole('button', { name: 'Все события (2)' }).click();
 A.p.once('dialog', (d) => d.accept());
-await A.p.getByRole('dialog').getByRole('button', { name: /Годовщина свадьбы/ }).click();
+await A.p.getByRole('button', { name: /Годовщина свадьбы/ }).click();
 await A.p.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
-await A.p.getByText('сегодня · 10 лет').waitFor({ state: 'detached' });
-step('события: карточка в сам день, «Скоро», список, удаление');
+await A.p.getByRole('button', { name: /Годовщина свадьбы/ }).waitFor({ state: 'detached' });
+step('события: вкладка в «Привычках», карточка в сам день, «Скоро», удаление');
 await A.p.getByRole('button', { name: 'Событие', exact: true }).click();
 await A.p.getByRole('dialog').getByRole('button', { name: /из Google/ }).click();
 await A.p.getByRole('dialog').getByText('Из контактов').waitFor();
@@ -415,9 +450,8 @@ await A.p.getByRole('checkbox', { name: /Олег/ }).click();
 await noHScroll(A.p, 'импорт событий');
 await A.p.screenshot({ path: `${OUT}/import-list-390.png` });
 await A.p.getByRole('button', { name: 'Добавить 1 событие' }).click();
-await A.p.getByRole('button', { name: 'Все события (2)' }).click();
-await A.p.getByRole('dialog').getByText('Анна Петрова').waitFor();
-await A.p.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
+await A.p.getByRole('tab', { name: 'События · 2' }).waitFor();
+await A.p.getByText('Анна Петрова').waitFor();
 step('дни рождения из файла Google: выбор и добавление');
 
 // ---------- карточка привычки ----------

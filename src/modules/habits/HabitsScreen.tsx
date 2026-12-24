@@ -3,16 +3,19 @@ import { useStore, reorder, saveHabit, today } from '../../lib/store';
 import { navigate, useRoute } from '../../lib/router';
 import { scheduleLabel } from '../../lib/schedule';
 import { IconDown, IconGrip, IconPlus, IconUp } from '../../lib/icons';
-import { Screen, toast } from '../../lib/ui';
+import { Screen, Segmented, toast } from '../../lib/ui';
 import type { Habit } from '../../lib/types';
 import { CircleNo, groupByCategory, useHabitNumbers } from './categories';
 import { CopiedChip } from './CopiedFrom';
 import { HabitForm } from './HabitForm';
+import { EventForm, EventsTab } from '../events/Events';
 
 export function HabitsScreen() {
   const s = useStore();
   const { param } = useRoute();
   const [editing, setEditing] = useState<Habit | 'new' | null>(null);
+  const tab = param === 'events' ? 'events' : 'habits';
+  const [newEvent, setNewEvent] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
 
   useEffect(() => {
@@ -32,14 +35,22 @@ export function HabitsScreen() {
     void reorder(ids);
   }
 
-  const close = () => { setEditing(null); if (param) navigate('habits'); };
+  const close = () => { setEditing(null); if (param === 'new') navigate('habits'); };
 
   return (
     <Screen
       title="Привычки"
-      subtitle={`${active.length} активных`}
-      right={<button className="btn-gold !px-3" onClick={() => setEditing('new')}><IconPlus size={20} /> Добавить</button>}
+      right={<button className="btn-gold !px-3" onClick={() => (tab === 'events' ? setNewEvent(true) : setEditing('new'))}>
+        <IconPlus size={20} /> {tab === 'events' ? 'Событие' : 'Привычка'}</button>}
     >
+      <div className="mb-4">
+        <Segmented value={tab} onChange={(t) => navigate('habits', t === 'events' ? 'events' : undefined)} options={[
+          { value: 'habits', label: `Привычки · ${active.length}` },
+          { value: 'events', label: `События · ${s.events.length}` },
+        ]} />
+      </div>
+      {newEvent && <EventForm event={null} onClose={() => setNewEvent(false)} />}
+      {tab === 'events' ? <EventsTab /> : <>
       {active.length === 0 && (
         <div className="card p-5 text-center text-muted mb-4">Пока пусто. Добавь первую привычку.</div>
       )}
@@ -81,6 +92,7 @@ export function HabitsScreen() {
           defaultStart={today()}
         />
       )}
+      </>}
     </Screen>
   );
 }

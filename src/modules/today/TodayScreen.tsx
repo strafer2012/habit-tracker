@@ -4,14 +4,16 @@ import { addDays, diffDays, humanDate, weekdayName, type ISODate } from '../../l
 import { inDays, isActiveOn, isPaused, isScheduled, nextOccurrence } from '../../lib/schedule';
 import { habitStreak, weekCount } from '../../lib/streaks';
 import { IconCheck, IconDown, IconFlame, IconLeft, IconRight } from '../../lib/icons';
-import { ProgressBar } from '../../lib/ui';
+import { navigate } from '../../lib/router';
+import { Ring } from '../../lib/Ring';
 import type { Habit } from '../../lib/types';
-import { SummaryCard } from '../xp/SummaryCard';
+import { DayCard } from './DayCard';
+import { Tiles, type Tile } from './Tiles';
 import { RatingInvite } from './RatingInvite';
 import { StarterTemplates } from '../habits/StarterTemplates';
 import { CircleNo, groupByCategory, useHabitNumbers } from '../habits/categories';
-import { soonEvents, type YearEvent } from '../../lib/events';
-import { EventButtons, EventForm, EventRow, EventsToday, shortDate } from '../events/Events';
+import { eventIcon, soonEvents, type YearEvent } from '../../lib/events';
+import { EventForm, EventRow, EventsToday, shortDate } from '../events/Events';
 import { fireConfetti } from './celebrate';
 
 const MAX_BACK = 2; // доотметка вчера и позавчера; старые дни — через календарь
@@ -81,6 +83,44 @@ export function TodayScreen() {
     );
   }
 
+  const isDone = (h: Habit) => s.done.has(key(h.id, day));
+  const doneIn = (list: Habit[]) => list.filter(isDone).length;
+  const groups = groupByCategory(planned);
+  const tiles: Tile[] = groups.map(([cat, list]) => ({
+    id: cat, title: cat, sub: `${doneIn(list)} из ${list.length}`,
+    icon: <Ring size={50} done={doneIn(list)} total={list.length}><b className="tabular-nums">{doneIn(list)}</b></Ring>,
+    body: list.map((h) => (
+      <HabitRow key={h.id} habit={h} done={isDone(h)} streak={streaks.get(h.id) ?? 0} onTap={() => toggle(h.id, day)} />
+    )),
+  }));
+  if (weekly.length > 0) {
+    const count = (h: Habit) => weekCount(h, doneFn(h.id), day);
+    const closed = weekly.filter((h) => count(h) >= (h.times_per_week ?? 1)).length;
+    tiles.push({
+      id: '__weekly', title: 'За неделю', sub: `${closed} из ${weekly.length}`,
+      icon: <Ring size={50} done={closed} total={weekly.length}><b className="tabular-nums">{closed}</b></Ring>,
+      body: weekly.map((h) => (
+        <HabitRow key={h.id} habit={h} done={isDone(h)} streak={streaks.get(h.id) ?? 0} streakUnit="нед"
+          extra={`${count(h)} из ${h.times_per_week} за неделю`} onTap={() => toggle(h.id, day)} />
+      )),
+    });
+  }
+  const near = [...soon, ...soonEv].sort((a, b) => a.d.localeCompare(b.d));
+  if (back === 0 && near.length > 0) {
+    tiles.push({
+      id: '__soon', title: 'Скоро', sub: shortDate(near[0].d), subGold: true,
+      icon: <span className="h-[50px] text-[38px] leading-[50px]" aria-hidden="true">{'e' in near[0] ? eventIcon(near[0].e.kind) : '📅'}</span>,
+      body: (
+        <>
+          {near.map((x) => ('e' in x
+            ? <EventRow key={x.e.id} e={x.e} d={x.d} onOpen={setEvent} />
+            : <SoonHabit key={x.h.id} h={x.h} d={x.d} today={today} />))}
+          <button className="w-full min-h-[48px] px-4 text-left text-sm font-semibold text-goldink" onClick={() => navigate('habits', 'events')}>Все события →</button>
+        </>
+      ),
+    });
+  }
+
   return (
     <div className="px-4 pt-2 pb-6 max-w-xl mx-auto">
       {party && (
@@ -113,101 +153,56 @@ export function TodayScreen() {
 
       {back === 0 && <EventsToday onOpen={setEvent} />}
 
-      <div className="card p-4 mb-4">
-        <div className="flex items-baseline justify-between mb-3">
-          <div className="text-2xl font-extrabold tabular-nums">
-            {doneCount} <span className="text-muted font-semibold text-lg">из {planned.length}</span>
-          </div>
-          <div className="text-goldink font-bold tabular-nums">
-            {planned.length ? Math.round((doneCount / planned.length) * 100) : 0}%
-          </div>
-        </div>
-        <ProgressBar value={doneCount} max={planned.length} />
-        {allDone && (
-          <div className="mt-3 text-goldink font-semibold">Всё на {back === 0 ? 'сегодня' : 'этот день'} сделано</div>
-        )}
-        {back > 0 && <div className="mt-3 text-sm text-muted">Доотметка задним числом: очки даются за последние 2 дня, без бонуса идеального дня.</div>}
-      </div>
+      <DayCard parts={groups.map(([id, list]) => ({ id, done: doneIn(list), total: list.length }))} back={back} />
 
       {back === 0 && <RatingInvite />}
-      {back === 0 && <SummaryCard />}
 
-      {groupByCategory(planned).map(([cat, list]) => (
-        <Group key={cat} id={cat} title={cat} count={`${list.filter((h) => s.done.has(key(h.id, day))).length}/${list.length}`}>
-          {list.map((h) => (
-            <HabitRow key={h.id} habit={h} done={s.done.has(key(h.id, day))} streak={streaks.get(h.id) ?? 0}
-              onTap={() => toggle(h.id, day)} />
-          ))}
-        </Group>
-      ))}
-
-      {weekly.length > 0 && (
-        <Group id="__weekly" title="На этой неделе">
-          {weekly.map((h) => {
-            const c = weekCount(h, doneFn(h.id), day);
-            return (
-              <HabitRow key={h.id} habit={h} done={s.done.has(key(h.id, day))} streak={streaks.get(h.id) ?? 0} streakUnit="нед"
-                extra={`${c} из ${h.times_per_week} за неделю`} onTap={() => toggle(h.id, day)} />
-            );
-          })}
-        </Group>
-      )}
-
-      {back === 0 && soon.length + soonEv.length > 0 && (
-        <Group id="__soon" title="📅 Скоро">
-          {[...soon, ...soonEv].sort((a, b) => a.d.localeCompare(b.d)).map((x) => ('e' in x ? (
-            <EventRow key={x.e.id} e={x.e} d={x.d} onOpen={setEvent} />
-          ) : (({ h, d }) => (
-            <div key={h.id} className="w-full min-h-[52px] flex items-center gap-3 px-4 py-2.5 rounded-2xl border bg-surface border-line">
-              <span className="shrink-0 w-8 h-8 rounded-full grid place-items-center border-2 border-dashed border-muted/40 text-xs font-bold text-muted tabular-nums">
-                {Number(d.slice(8))}
-              </span>
-              <span className="flex-1 min-w-0 font-semibold leading-snug break-words">{h.title}</span>
-              <span className="shrink-0 text-right text-xs leading-tight">
-                <span className="block font-bold text-goldink">{shortDate(d)}</span>
-                <span className="block text-muted">{inDays(today, d)}</span>
-              </span>
-            </div>
-          ))(x)))}
-        </Group>
-      )}
-      {back === 0 && <EventButtons onOpen={setEvent} />}
+      <Tiles tiles={tiles} />
       {event && <EventForm event={event === 'new' ? null : event} onClose={() => setEvent(null)} />}
 
       {notToday.length > 0 && (
-        <Group id="__not_today" title="Не сегодня" defaultCollapsed muted>
+        <NotToday>
           {notToday.map((h) => (
             <HabitRow key={h.id} habit={h} done={s.done.has(key(h.id, day))} streak={streaks.get(h.id) ?? 0}
               extra={isPaused(h, day) ? 'пауза' : 'не по расписанию'} onTap={() => toggle(h.id, day)} quiet />
           ))}
-        </Group>
+        </NotToday>
       )}
     </div>
   );
 }
 
-function Group({ id, title, count, children, defaultCollapsed = false, muted = false }: {
-  id: string; title: string; count?: string; children: React.ReactNode; defaultCollapsed?: boolean; muted?: boolean;
-}) {
-  const storageKey = `collapsed:${id}`;
-  const [collapsed, setCollapsed] = useState(() => {
-    const v = localStorage.getItem(storageKey);
-    return v === null ? defaultCollapsed : v === '1';
-  });
+/** Привычка «по числам месяца», до которой осталось несколько дней */
+function SoonHabit({ h, d, today }: { h: Habit; d: ISODate; today: ISODate }) {
+  return (
+    <div className="min-h-[56px] flex items-center gap-3 px-4 py-2.5">
+      <span className="shrink-0 w-8 h-8 rounded-full grid place-items-center border-2 border-dashed border-muted/40 text-xs font-bold text-muted tabular-nums">
+        {Number(d.slice(8))}
+      </span>
+      <span className="flex-1 min-w-0 font-semibold leading-snug break-words">{h.title}</span>
+      <span className="shrink-0 text-right text-xs leading-tight">
+        <span className="block font-bold text-goldink">{shortDate(d)}</span>
+        <span className="block text-muted">{inDays(today, d)}</span>
+      </span>
+    </div>
+  );
+}
+
+/** «Не сегодня»: свёрнутая строка внизу экрана */
+function NotToday({ children }: { children: React.ReactNode }) {
+  const storageKey = 'collapsed:__not_today';
+  const [open, setOpen] = useState(() => localStorage.getItem(storageKey) === '0');
   const flip = () => {
-    localStorage.setItem(storageKey, collapsed ? '0' : '1');
-    setCollapsed(!collapsed);
+    localStorage.setItem(storageKey, open ? '1' : '0');
+    setOpen(!open);
   };
   return (
-    <section className="mb-4">
-      <button onClick={flip} className="w-full flex items-center justify-between min-h-[44px] px-1" aria-expanded={!collapsed}>
-        <span className={`text-xs font-bold uppercase tracking-[0.2em] ${muted ? 'text-muted' : 'text-goldink'}`}>{title}</span>
-        <span className="flex items-center gap-2 text-muted text-sm">
-          {count}
-          <IconDown size={20} className={`transition ${collapsed ? '-rotate-90' : ''}`} />
-        </span>
+    <section>
+      <button onClick={flip} className="w-full flex items-center justify-between min-h-[48px] px-1 font-semibold text-muted" aria-expanded={open}>
+        Не сегодня
+        <IconDown size={20} className={`transition ${open ? '' : '-rotate-90'}`} />
       </button>
-      {!collapsed && <div className="flex flex-col gap-2 mt-1">{children}</div>}
+      {open && <div className="card overflow-hidden divide-y divide-line">{children}</div>}
     </section>
   );
 }
@@ -220,9 +215,7 @@ function HabitRow({ habit, done, streak, onTap, extra, quiet, streakUnit }: {
     <button
       onClick={onTap}
       aria-pressed={done}
-      className={`w-full min-h-[60px] flex items-center gap-3 px-4 py-2.5 rounded-2xl text-left transition active:scale-[0.99] border
-        bg-surface border-line ${quiet && !done ? 'opacity-70' : ''}`}
-      style={{ boxShadow: 'var(--card-shadow)' }}
+      className={`w-full min-h-[56px] flex items-center gap-3 px-4 py-2.5 text-left transition active:bg-surface2 ${quiet && !done ? 'opacity-70' : ''}`}
     >
       <span className={`shrink-0 w-8 h-8 rounded-full grid place-items-center transition
         ${done ? 'bg-done text-onDone' : 'border-2 border-muted/40'}`}>

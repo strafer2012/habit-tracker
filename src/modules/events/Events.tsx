@@ -1,10 +1,10 @@
 // События раз в год на экране «Сегодня»: карточка в сам день, строка в «Скоро», список и форма.
 import { useState } from 'react';
 import { deleteEvent, saveEvent, today as getToday, useStore } from '../../lib/store';
-import { humanDate, type ISODate } from '../../lib/dates';
+import { humanDate, MONTHS as MONTH_NAMES, type ISODate } from '../../lib/dates';
 import { inDays } from '../../lib/schedule';
 import { eventIcon, eventYears, KINDS, maxDay, nextEventDate, type EventKind, type YearEvent } from '../../lib/events';
-import { IconPlus, IconTrash } from '../../lib/icons';
+import { IconRight, IconTrash } from '../../lib/icons';
 import { Field, Sheet, toast } from '../../lib/ui';
 import { ImportSheet } from './ImportSheet';
 import { MONTHS } from './months';
@@ -42,7 +42,7 @@ export function EventRow({ e, d, onOpen }: { e: YearEvent; d: ISODate; onOpen: (
   const sub = eventYears(e, d, today) ?? KINDS.find((k) => k.value === e.kind)!.label.toLowerCase();
   return (
     <button onClick={() => onOpen(e)}
-      className="w-full min-h-[56px] flex items-center gap-3 px-4 py-2.5 rounded-2xl border bg-surface border-line text-left">
+      className="w-full min-h-[56px] flex items-center gap-3 px-4 py-2.5 text-left active:bg-surface2">
       <span className="shrink-0 w-8 text-center text-2xl">{eventIcon(e.kind)}</span>
       <span className="flex-1 min-w-0">
         <span className="block font-semibold leading-snug break-words">{e.title}</span>
@@ -56,26 +56,42 @@ export function EventRow({ e, d, onOpen }: { e: YearEvent; d: ISODate; onOpen: (
   );
 }
 
-/** Кнопки под «Скоро»: добавить событие и открыть весь список */
-export function EventButtons({ onOpen }: { onOpen: (e: YearEvent | 'new') => void }) {
+/** Вкладка «События» в разделе «Привычки»: всё по месяцам, начиная с ближайшего */
+export function EventsTab() {
   const s = useStore();
-  const [all, setAll] = useState(false);
+  const [edit, setEdit] = useState<YearEvent | null>(null);
   const [imp, setImp] = useState(false);
   const today = getToday();
-  const list = s.events.map((e) => ({ e, d: nextEventDate(e, today) })).sort((a, b) => a.d.localeCompare(b.d));
+  const groups = new Map<string, { e: YearEvent; d: ISODate }[]>();
+  for (const x of s.events.map((e) => ({ e, d: nextEventDate(e, today) })).sort((a, b) => a.d.localeCompare(b.d))) {
+    const m = x.d.slice(0, 7);
+    groups.set(m, [...(groups.get(m) ?? []), x]);
+  }
+  // тот же месяц, но уже в следующем году — подписываем год
+  const title = (m: string) => MONTH_NAMES[Number(m.slice(5)) - 1]
+    + (m.slice(5) === today.slice(5, 7) && m.slice(0, 4) !== today.slice(0, 4) ? ` ${m.slice(0, 4)}` : '');
   return (
-    <div className="flex gap-2 mb-4">
-      <button className="btn-ghost flex-1" onClick={() => onOpen('new')}><IconPlus size={20} /> Событие</button>
-      {list.length > 0 && <button className="btn-ghost flex-1" onClick={() => setAll(true)}>Все события ({list.length})</button>}
-      <Sheet open={all} onClose={() => setAll(false)} title="События">
-        <div className="flex flex-col gap-2">
-          {list.map(({ e, d }) => <EventRow key={e.id} e={e} d={d} onOpen={(x) => { setAll(false); onOpen(x); }} />)}
-        </div>
-        <button className="btn-ghost w-full mt-3" onClick={() => { setAll(false); setImp(true); }}>🎂 Добавить из Google</button>
-        <p className="text-xs text-muted mt-3">Повторяются каждый год. Отмечать не нужно, на очки и серию не влияют. Видны только тебе.</p>
-      </Sheet>
+    <>
+      <button className="card w-full min-h-[52px] flex items-center gap-3 px-4 mb-4 text-left font-semibold" onClick={() => setImp(true)}>
+        <span className="w-8 text-center text-xl" aria-hidden="true">📲</span>
+        <span className="flex-1">Добавить из Google</span>
+        <IconRight size={18} className="text-muted" />
+      </button>
+      {s.events.length === 0 && (
+        <div className="card p-5 text-center text-muted mb-4">Пока пусто. Добавь день рождения или годовщину, и «Опора» напомнит о них каждый год.</div>
+      )}
+      {[...groups].map(([m, list]) => (
+        <section key={m} className="mb-5">
+          <h2 className="h2 px-1 mb-2">{title(m)}</h2>
+          <div className="card overflow-hidden divide-y divide-line">
+            {list.map(({ e, d }) => <EventRow key={e.id} e={e} d={d} onOpen={setEdit} />)}
+          </div>
+        </section>
+      ))}
+      <p className="text-xs text-muted">События повторяются каждый год. Отмечать не нужно, на очки и серию не влияют. Видны только тебе.</p>
+      {edit && <EventForm event={edit} onClose={() => setEdit(null)} />}
       {imp && <ImportSheet onClose={() => setImp(false)} />}
-    </div>
+    </>
   );
 }
 
