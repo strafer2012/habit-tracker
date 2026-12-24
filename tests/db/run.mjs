@@ -336,6 +336,15 @@ await test('нельзя править чужие сообщения, свои 
 await test('админ удаляет чужое сообщение', async () => {
   const d = ok(await A.from('chat_messages').update({ deleted_at: new Date().toISOString() }).eq('id', msgId).select().single());
   assert.ok(d.deleted_at);
+  assert.equal(d.text, '·');
+});
+await test('текст удалённого сообщения видит только админ', async () => {
+  const r = ok(await A.from('chat_deleted').select('*').eq('message_id', msgId).single());
+  assert.equal(r.text, 'Сегодня 7 дней подряд!');
+  assert.equal(r.deleted_by, aId);
+  for (const c of [B, C]) assert.equal(ok(await c.from('chat_deleted').select('*')).length, 0);
+  for (const c of [A, B]) bad(await c.from('chat_deleted').insert({ message_id: msgId, text: 'x' }), 'запись в chat_deleted');
+  bad(await A.from('chat_deleted').delete().eq('message_id', msgId), 'удаление из chat_deleted');
 });
 await test('длина до 1000 символов и лимит частоты', async () => {
   bad(await C.from('chat_messages').insert({ text: 'x'.repeat(1001) }), 'длина');

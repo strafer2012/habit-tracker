@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { flagOn, useStore } from '../../lib/store';
 import { DayRing, type RingPart } from '../../lib/Ring';
-import { IconFlame, IconTrophy } from '../../lib/icons';
+import { IconFlame, IconStar, IconTrophy } from '../../lib/icons';
 import { PointsHelp } from '../xp/PointsHelp';
 
 /** Верх «Сегодня»: кольцо дня по группам, уровень, очки и серии. Очки и уровень считает сервер (my_summary). */
@@ -43,7 +43,7 @@ export function DayCard({ parts, back }: { parts: RingPart[]; back: number }) {
           {ring}
           <span className="flex-1 min-w-0">
             <Stat icon={<span className="w-[11px] h-[11px] rounded-full bg-done" />} label="Уровень" value={xp.level} />
-            <Stat icon={<span className="text-lg leading-none font-extrabold">+</span>} label="Очки сегодня" value={`+${xp.xp_today}`} />
+            <Stat icon={<IconStar size={17} />} label="Очки сегодня" value={xp.xp_today} />
             <Stat icon={<IconFlame size={17} />} label="Идеальные дни" value={xp.win_current} />
             <Stat icon={<IconTrophy size={17} />} label="Лучшая серия" value={xp.win_best} />
           </span>

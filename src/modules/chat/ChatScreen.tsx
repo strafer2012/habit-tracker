@@ -19,6 +19,7 @@ interface MyStatus {
   muted: boolean; muted_until: string | null; mute_reason: string | null;
   warn_id: number | null; warn_reason: string | null; warn_at: string | null; min_interval_sec: number;
 }
+interface Removed { text: string; deleted_by: string | null }
 interface Reaction { message_id: number; user_id: string; emoji: string }
 
 // Кеш чата между заходами на вкладку: при повторном открытии тянем только новое/изменённое
@@ -26,6 +27,7 @@ const cache = {
   userId: null as string | null,
   msgs: [] as Msg[],
   reactions: [] as Reaction[],
+  removed: {} as Record<number, Removed>,  // тексты удалённых: приходят только админу
   syncedAt: null as string | null,
 };
 const OVERLAP_MS = 5 * 60 * 1000;
@@ -41,6 +43,7 @@ export function ChatScreen() {
   const me = s.userId!;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
+  const [removed, setRemoved] = useState<Record<number, Removed>>(() => (cache.userId === me ? cache.removed : {}));
   usePeopleVersion();
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
@@ -79,7 +82,7 @@ export function ChatScreen() {
   useEffect(() => {
     let alive = true;
     if (cache.userId !== me) {
-      cache.userId = me; cache.msgs = []; cache.reactions = []; cache.syncedAt = null;
+      cache.userId = me; cache.msgs = []; cache.reactions = []; cache.removed = {}; cache.syncedAt = null;
     }
     (async () => {
       const startedAt = new Date().toISOString();
@@ -98,7 +101,9 @@ export function ChatScreen() {
         (m.data as Msg[]).forEach((x) => byId.set(x.id, x));
         list = [...byId.values()].sort((a, b) => a.id - b.id).slice(-PAGE * 2);
       } else {
-        const m = await supabase.from('chat_messages').select('*').order('created_at', { ascending: false }).limit(PAGE);
+        let q = supabase.from('chat_messages').select('*');
+        if (!isAdmin()) q = q.is('deleted_at', null);
+        const m = await q.order('created_at', { ascending: false }).limit(PAGE);
         if (!alive) return;
         if (m.error) { toast(errText(m.error)); setLoading(false); return; }
         list = (m.data as Msg[]).reverse();
@@ -141,6 +146,18 @@ export function ChatScreen() {
     return () => { alive = false; void ch.unsubscribe(); };
   }, [loadPeople, me]);
 
+  // Удалённое сообщение исчезает у всех. Чужие удалённые админ видит с пометкой, их тексты лежат отдельно (chat_deleted)
+  const visible = msgs.filter((m) => !m.deleted_at || (isAdmin() && m.user_id !== me && !!removed[m.id]));
+  const removedKey = isAdmin() ? msgs.filter((m) => m.deleted_at && m.user_id !== me).map((m) => m.id).slice(-300).join(',') : '';
+  useEffect(() => {
+    if (!removedKey) return;
+    let alive = true;
+    void supabase.from('chat_deleted').select('message_id, text, deleted_by').in('message_id', removedKey.split(',').map(Number)).then(({ data }) => {
+      if (alive && data) setRemoved(Object.fromEntries(data.map((r) => [r.message_id, { text: r.text, deleted_by: r.deleted_by }])));
+    });
+    return () => { alive = false; };
+  }, [removedKey]);
+
   // «👁 N»: сколько участников видели сообщение. Обновляем при заходе, раз в 30 с и при возвращении в приложение
   const idsKey = msgs.filter((m) => m.kind === 'user' && !m.deleted_at).map((m) => m.id).slice(-300).join(',');
   useEffect(() => {
@@ -169,6 +186,7 @@ export function ChatScreen() {
   // держим кеш в актуальном состоянии
   useEffect(() => { cache.msgs = msgs; }, [msgs]);
   useEffect(() => { cache.reactions = reactions; }, [reactions]);
+  useEffect(() => { cache.removed = removed; }, [removed]);
 
   // переход к сообщению: докачать, если его нет в загруженных, прокрутить и подсветить
   useEffect(() => {
@@ -176,7 +194,7 @@ export function ChatScreen() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const hasTarget = !!target && msgs.some((m) => m.id === target.id);
+  const hasTarget = !!target && visible.some((m) => m.id === target.id);
   useEffect(() => {
     if (!target || loading) return;
     let alive = true;
@@ -185,7 +203,7 @@ export function ChatScreen() {
       void supabase.from('chat_messages').select('*').gte('id', target.id - 20).order('id').limit(500).then(({ data, error }) => {
         if (!alive) return;
         const list = (data ?? []) as Msg[];
-        if (error || !list.some((m) => m.id === target.id)) { toast(error ? errText(error) : 'Это сообщение уже недоступно'); finish(); return; }
+        if (error || !list.some((m) => m.id === target.id && !m.deleted_at)) { toast(error ? errText(error) : 'Это сообщение уже недоступно'); finish(); return; }
         void loadPeople(list.map((m) => m.user_id));
         setMsgs((prev) => {
           const byId = new Map([...prev, ...list].map((m) => [m.id, m]));
@@ -210,7 +228,7 @@ export function ChatScreen() {
   // автопрокрутка вниз, если пользователь и так внизу
   useLayoutEffect(() => {
     if (stick.current) bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [msgs.length, loading]);
+  }, [visible.length, loading]);
   useEffect(() => {
     const on = () => {
       stick.current = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
@@ -263,7 +281,9 @@ export function ChatScreen() {
   async function remove(m: Msg) {
     if (!confirm('Удалить сообщение?')) return;
     const { error } = await supabase.from('chat_messages').update({ deleted_at: new Date().toISOString() }).eq('id', m.id);
-    if (error) toast(errText(error));
+    if (error) { toast(errText(error)); return; }
+    // не ждём realtime: сообщение исчезает сразу
+    setMsgs((prev) => prev.map((x) => (x.id === m.id ? { ...x, deleted_at: new Date().toISOString(), text: '·' } : x)));
   }
 
   const byId = new Map(msgs.map((m) => [m.id, m]));
@@ -273,11 +293,11 @@ export function ChatScreen() {
     <div className="max-w-xl mx-auto px-3 pt-2">
       <h1 className="h1 px-1 mb-4">Чат</h1>
       {loading && <div className="text-muted px-1">Загрузка…</div>}
-      {!loading && msgs.length === 0 && <div className="card p-5 text-center text-muted">Здесь пока тихо. Напиши первым!</div>}
+      {!loading && visible.length === 0 && <div className="card p-5 text-center text-muted">Здесь пока тихо. Напиши первым!</div>}
 
       <div className="flex flex-col gap-1.5 pb-36">
-        {msgs.map((m, i) => {
-          const prev = msgs[i - 1];
+        {visible.map((m, i) => {
+          const prev = visible[i - 1];
           const own = m.user_id === me && m.kind === 'user';
           const showHead = !own && m.kind === 'user' && (!prev || prev.user_id !== m.user_id || prev.kind !== 'user');
           const newDay = !prev || prev.created_at.slice(0, 10) !== m.created_at.slice(0, 10);
@@ -299,14 +319,14 @@ export function ChatScreen() {
                     <button
                       onClick={() => !m.deleted_at && setMenu(m)}
                       className={`text-left rounded-2xl px-3.5 py-2 break-words whitespace-pre-wrap max-w-full transition-shadow duration-500 ${flash === m.id ? 'ring-4 ring-sel/60' : ''}
-                        ${m.deleted_at ? 'italic text-muted bg-surface border border-line/60' : own ? 'bg-sel/20 border border-sel/30' : 'bg-surface border border-line/60'}`}
+                        ${m.deleted_at ? 'text-muted bg-surface border border-dashed border-muted/40' : own ? 'bg-sel/20 border border-sel/30' : 'bg-surface border border-line/60'}`}
                     >
-                      {quoted && !m.deleted_at && (
+                      {quoted && !quoted.deleted_at && !m.deleted_at && (
                         <span className="block border-l-2 border-sel pl-2 mb-1 text-xs text-muted line-clamp-2">
-                          <b>{name(quoted.user_id)}:</b> {quoted.deleted_at ? 'сообщение удалено' : quoted.text}
+                          <b>{name(quoted.user_id)}:</b> {quoted.text}
                         </span>
                       )}
-                      {m.deleted_at ? 'Сообщение удалено' : m.text}
+                      {m.deleted_at ? removed[m.id].text : m.text}
                       <span className="flex items-center justify-end gap-1 text-[10px] text-muted mt-0.5">
                         {!m.deleted_at && views[m.id] !== undefined && (
                           <span className="inline-flex items-center gap-0.5 mr-1" aria-label={`Видели: ${views[m.id]}`}>
@@ -317,6 +337,12 @@ export function ChatScreen() {
                         {new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </button>
+                    {m.deleted_at && (
+                      <div className="text-[11px] text-muted mt-1 px-1 flex items-center gap-1">
+                        <IconTrash size={12} className="shrink-0" />
+                        {removed[m.id].deleted_by === m.user_id ? 'Удалено автором' : 'Удалено админом'} — видно только админу
+                      </div>
+                    )}
                     {m.hidden_reason && !m.deleted_at && isAdmin() && (
                       <div className="text-[11px] text-muted mt-1 px-1">
                         {m.hidden_reason === 'shadow' ? 'Теневой мут' : `Скрыто фильтром (${m.hidden_reason === 'mat' ? 'мат' : 'ссылка'})`} — видят только автор и админ

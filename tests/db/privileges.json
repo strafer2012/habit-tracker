@@ -42,6 +42,7 @@
  "function push_unsubscribe authenticated",
  "table admin_notifications authenticated SELECT",
  "table badges authenticated SELECT",
+ "table chat_deleted authenticated SELECT",
  "table chat_filter_words authenticated DELETE,INSERT,SELECT",
  "table chat_messages authenticated SELECT",
  "table chat_reactions authenticated DELETE,SELECT",

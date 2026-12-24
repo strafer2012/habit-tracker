@@ -105,6 +105,7 @@ RPC `copy_habit(src, p_category, p_schedule_type, p_weekdays, p_times)` (миг�
 ## Чат: просмотры и ответы
 - «👁 N» (миграция 015): `chat_views(ids)` считает участников, у кого `settings.chat_seen_at` не раньше сообщения; ники видит только админ. Метку ставит `markChatSeen` в `chat/useChatUnread.ts` (не чаще раза в 5 с).
 - Ответ именно тебе (миграция 016): триггер `chat_reply_notify` пишет `user_notifications` (kind `chat_reply`, `body` — цитата, `message_id`) и, если включён `settings.chat_reply_push`, строку в `push_outbox` с `message_id`. `push_collect` ждёт 10 с и не шлёт, если `chat_seen_at` не раньше ответа. Скрытые (`hidden_reason`) ответы не уведомляют, удалённые — убирают уведомление. Маршрут `#/chat/<id>` открывает чат на сообщении и подсвечивает его.
+- Удаление (миграция 019): `chat_guard` переносит текст в `chat_deleted` (читает только `is_admin()`), а в `chat_messages` остаётся '·' + `deleted_at` — это сигнал клиентам убрать сообщение. Участникам удалённое не показываем никак; админу — чужие удалённые с пометкой, свои исчезают.
 - `push_outbox.payload.url` задаёт, что откроется по нажатию (по умолчанию `#/settings`).
 
 ## События раз в год

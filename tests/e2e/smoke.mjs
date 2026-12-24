@@ -217,7 +217,7 @@ await B.p.screenshot({ path: `${OUT}/celebrate-390.png` });
 step('идеальный день: конфетти и «Красавчик!»');
 await B.p.waitForTimeout(1500);
 await B.p.reload();
-await B.p.getByText(/\+50/).waitFor({ timeout: 10000 }); // 2×10 + 30 идеальный день
+await B.p.getByRole('button', { name: /Очков сегодня: 50\./ }).getByText('50', { exact: true }).waitFor({ timeout: 10000 }); // 2×10 + 30 идеальный день
 await B.p.screenshot({ path: `${OUT}/member-done-390.png`, fullPage: true });
 step('участник по приглашению: шаблоны, всё отмечено, +50 XP (2×10 + 30 за идеальный день)');
 
@@ -255,8 +255,31 @@ step('ответ в чате: уведомление в колокольчике
 A.p.once('dialog', (d) => d.accept());
 await A.p.getByText('Всем привет! Сегодня всё сделал').first().click();
 await A.p.getByRole('dialog').getByRole('button', { name: /Удалить \(админ\)/ }).click();
-await B.p.getByText('Сообщение удалено').first().waitFor({ timeout: 10000 });
-step('ответ с цитатой и удаление чужого сообщения админом');
+await B.p.getByText('Всем привет! Сегодня всё сделал').first().waitFor({ state: 'detached', timeout: 10000 }); // исчезло без следа, и из цитаты тоже
+assert.equal(await B.p.getByText(/удалено/i).count(), 0, 'никаких пометок у участника');
+await A.p.getByText('Удалено админом').waitFor({ timeout: 10000 });
+await A.p.getByText('Всем привет! Сегодня всё сделал').waitFor();
+step('ответ с цитатой; удалённое админом исчезло у автора, админ видит его с пометкой');
+// автор удаляет своё сам
+await B.p.waitForTimeout(3000); // антифлуд 5 с между сообщениями
+await B.p.getByPlaceholder('Сообщение').fill('Ой, не туда');
+await B.p.getByRole('button', { name: 'Отправить' }).click();
+await A.p.getByText('Ой, не туда').waitFor({ timeout: 10000 });
+B.p.once('dialog', (d) => d.accept());
+await B.p.getByText('Ой, не туда').click();
+await B.p.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
+await B.p.getByText('Ой, не туда').waitFor({ state: 'detached', timeout: 10000 });
+await A.p.getByText('Удалено автором').waitFor({ timeout: 10000 });
+await A.p.getByText('Ой, не туда').waitFor();
+await noHScroll(A.p, 'чат с удалёнными');
+await A.p.screenshot({ path: `${OUT}/chat-deleted-admin-390.png` });
+await B.p.screenshot({ path: `${OUT}/chat-deleted-member-390.png` });
+await A.p.reload();
+await A.p.getByText('Ой, не туда').waitFor({ timeout: 15000 });
+await B.p.reload();
+await B.p.getByText('Красавчик!').first().waitFor({ timeout: 15000 });
+assert.equal(await B.p.getByText('Ой, не туда').count(), 0);
+step('автор удалил сообщение: у него исчезло, у админа осталось с пометкой, после перезагрузки так же');
 
 // ---------- рейтинг ----------
 await B.p.goto(`${BASE}#/rating`);
