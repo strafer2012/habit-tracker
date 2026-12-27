@@ -47,6 +47,7 @@ export function ChatScreen() {
   usePeopleVersion();
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
   const [menu, setMenu] = useState<Msg | null>(null);
@@ -237,6 +238,14 @@ export function ChatScreen() {
     return () => window.removeEventListener('scroll', on);
   }, []);
 
+  // Высота поля — по тексту при любом его изменении: ввод, отправка, «Изменить», «Отменить»
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(128, el.scrollHeight + el.offsetHeight - el.clientHeight)}px`;
+  }, [text]);
+
   async function send() {
     const t = text.trim();
     if (!t || sending) return;
@@ -398,12 +407,13 @@ export function ChatScreen() {
           ) : (
             <div className="flex items-end gap-2">
               <textarea
+                ref={input}
                 className="input !min-h-[48px] max-h-32 py-3 resize-none"
                 rows={1}
                 placeholder="Сообщение"
                 value={text}
                 maxLength={1000}
-                onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(128, e.target.scrollHeight) + 'px'; }}
+                onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); void send(); } }}
               />
               <button className="btn-gold !px-0 w-12 shrink-0 tabular-nums font-bold" onClick={send} disabled={!text.trim() || sending || (cooldown > 0 && !editing)}

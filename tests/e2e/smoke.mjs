@@ -262,9 +262,21 @@ await A.p.getByText('Всем привет! Сегодня всё сделал')
 step('ответ с цитатой; удалённое админом исчезло у автора, админ видит его с пометкой');
 // автор удаляет своё сам
 await B.p.waitForTimeout(3000); // антифлуд 5 с между сообщениями
-await B.p.getByPlaceholder('Сообщение').fill('Ой, не туда');
+const box = B.p.getByPlaceholder('Сообщение');
+const boxH = async () => Math.round((await box.boundingBox()).height);
+const h0 = await boxH();
+await box.fill('Ой, не туда\nвторая строка\nтретья\nчетвёртая');
+assert.ok(await boxH() > h0 + 40, 'поле растёт под длинный текст');
 await B.p.getByRole('button', { name: 'Отправить' }).click();
 await A.p.getByText('Ой, не туда').waitFor({ timeout: 10000 });
+await B.p.waitForFunction(() => document.querySelector('textarea').value === '');
+assert.equal(await boxH(), h0, 'после отправки поле снова обычной высоты');
+await B.p.getByText('Ой, не туда').click();
+await B.p.getByRole('dialog').getByRole('button', { name: 'Изменить' }).click();
+assert.ok(await boxH() > h0 + 40, 'при правке поле по размеру сообщения');
+await B.p.getByRole('button', { name: 'Отменить' }).click();
+assert.equal(await boxH(), h0, 'после отмены правки — обычная высота');
+step('поле ввода: растёт под текст, после отправки и отмены правки — обычная высота');
 B.p.once('dialog', (d) => d.accept());
 await B.p.getByText('Ой, не туда').click();
 await B.p.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
