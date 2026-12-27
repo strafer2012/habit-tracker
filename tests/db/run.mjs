@@ -260,7 +260,7 @@ await test('рейтинг показывает только участвующ�
   const lb = ok(await B.rpc('leaderboard', { period: 'week', metric: 'xp' }));
   assert.ok(lb.some((r) => r.user_id === bId && r.is_me));
   assert.ok(lb.some((r) => r.user_id === aId));
-  assert.deepEqual(Object.keys(lb[0]).sort(), ['avatar_v', 'is_me', 'level', 'nickname', 'rank', 'today_done', 'today_planned', 'user_id', 'value']);
+  assert.deepEqual(Object.keys(lb[0]).sort(), ['avatar_v', 'is_me', 'level', 'nickname', 'plan_done', 'plan_total', 'rank', 'today_done', 'today_planned', 'user_id', 'value']);
 });
 await test('рейтинг ограничен по числу строк, своя строка есть всегда', async () => {
   const l = ok(await B.rpc('leaderboard', { period: 'all', metric: 'xp', max_rows: 1 }));
@@ -876,6 +876,35 @@ await test('рейтинг: «сегодня N из M» совпадает с о
   assert.equal((await row()).today_done, r0.today_done + 1);
   ok(await B.from('habit_logs').delete().eq('habit_id', h.id));
   psql(`delete from habits where id in ('${h.id}', '${w.id}');`);
+});
+await test('рейтинг «% плана»: свой план, только вовремя, без сегодня, равный процент — по числу отметок', async () => {
+  const code = ok(await A.rpc('admin_create_invite', { uses: 3, days_valid: 1 }));
+  const mkUser = async (n, habits, missed) => { // habits привычек 10 дней назад, missed пропусков; сегодня не отмечено ничего
+    const { c, r } = await signUp(`p${n}_${rnd}@test.local`, { nickname: `Pct${n}${rnd}`, invite_code: code, show_in_leaderboard: true });
+    const id = ok(r).user.id;
+    psql(`insert into habits(user_id,title,start_date,created_at) select '${id}', 'п'||g, user_today('${id}')-10, now()-interval '10 days' from generate_series(1,${habits}) g;
+      alter table habit_logs disable trigger user;
+      insert into habit_logs(user_id,habit_id,date,done,on_time) select user_id,id,start_date+g,true,true from habits, generate_series(0,9) g where user_id='${id}';
+      delete from habit_logs where ctid in (select ctid from habit_logs where user_id='${id}' and date > user_today('${id}')-7 limit ${missed});
+      alter table habit_logs enable trigger user;`);
+    return { c, id };
+  };
+  const [p2, p8, p4] = [await mkUser(2, 2, 0), await mkUser(8, 8, 0), await mkUser(4, 4, 1)];
+  const get = async (period) => { const l = ok(await A.rpc('leaderboard', { period, metric: 'percent', max_rows: 200 })); return (u) => l.find((x) => x.user_id === u.id); };
+  const pick = (r) => [r.value, r.plan_done, r.plan_total];
+  const w = await get('week'), m = await get('month');
+  assert.deepEqual([pick(w(p2)), pick(w(p8)), pick(w(p4))], [[100, 14, 14], [100, 56, 56], [96, 27, 28]]);
+  assert.deepEqual([pick(m(p2)), pick(m(p8)), pick(m(p4))], [[100, 20, 20], [100, 80, 80], [97, 39, 40]]);
+  assert.ok(w(p8).rank < w(p2).rank && w(p2).rank < w(p4).rank, 'равный процент — выше у кого больше отметок');
+  // заполненное прошлое не меняет процент; привычка без плана не попадает в список к другим
+  const h = ok(await p2.c.from('habits').insert({ title: 'С августа', start_date: addDays(today, -100) }).select().single());
+  ok(await p2.c.rpc('fill_past', { p_habit: h.id, p_start: addDays(today, -100), p_days: Array.from({ length: 90 }, (_, i) => addDays(today, -100 + i)) }));
+  assert.deepEqual(pick((await get('all'))(p2)), [100, 20, 20]);
+  psql(`update habits set archived_at = start_date where user_id = '${p4.id}';`);
+  assert.equal((await get('week'))(p4), undefined, 'без плана другим не показываем');
+  const own = ok(await p4.c.rpc('leaderboard', { period: 'week', metric: 'percent' })).find((x) => x.is_me);
+  assert.equal(own.plan_total, 0, 'сам себя видит всегда');
+  psql(`update profiles set show_in_leaderboard = false where user_id in ('${p2.id}', '${p8.id}', '${p4.id}');`);
 });
 await test('отписка устройства', async () => {
   ok(await B.rpc('push_unsubscribe', { p_endpoint: `https://push.example.com/${rnd}` }));

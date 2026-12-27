@@ -11,11 +11,11 @@ import { CategoryPicker, ScheduleFields } from '../habits/HabitFields';
 import { applyLite, person, usePeopleVersion } from '../../lib/people';
 
 type Period = 'week' | 'month' | 'all';
-type Metric = 'xp' | 'current' | 'best' | 'perfect';
-interface Row { rank: number; user_id: string; nickname: string; avatar_v: string | null; level: number | null; value: number; is_me: boolean; today_done?: number; today_planned?: number }
+type Metric = 'xp' | 'percent' | 'current' | 'best' | 'perfect';
+interface Row { rank: number; user_id: string; nickname: string; avatar_v: string | null; level: number | null; value: number; is_me: boolean; today_done?: number; today_planned?: number; plan_done?: number; plan_total?: number }
 
 const TOP = 30;
-const UNITS: Record<Metric, string> = { xp: 'XP', current: 'дн', best: 'дн', perfect: 'дн' };
+const UNITS: Record<Metric, string> = { xp: 'XP', percent: '%', current: 'дн', best: 'дн', perfect: 'дн' };
 
 export function LeaderboardScreen() {
   usePeopleVersion();
@@ -25,7 +25,7 @@ export function LeaderboardScreen() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Row | null>(null);
-  const periodMatters = metric === 'xp' || metric === 'perfect';
+  const streak = metric === 'current' || metric === 'best';
 
   useEffect(() => {
     let alive = true;
@@ -51,16 +51,25 @@ export function LeaderboardScreen() {
         </div>
       )}
       <div className="flex flex-col gap-2 mb-4">
-        <Segmented small value={metric} onChange={setMetric} options={[
-          { value: 'xp', label: 'Очки' }, { value: 'current', label: 'Серия' },
-          { value: 'best', label: 'Лучшая' }, { value: 'perfect', label: 'Идеальные' },
+        <Segmented<Metric> small value={streak ? 'current' : metric} onChange={setMetric} options={[
+          { value: 'xp', label: 'Очки' }, { value: 'percent', label: '% плана' },
+          { value: 'current', label: 'Серия' }, { value: 'perfect', label: 'Идеальные' },
         ]} />
-        {periodMatters ? (
+        {!streak ? (
           <Segmented small value={period} onChange={setPeriod} options={[
-            { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }, { value: 'all', label: 'Всё время' },
+            { value: 'week', label: metric === 'percent' ? '7 дней' : 'Неделя' },
+            { value: 'month', label: metric === 'percent' ? '30 дней' : 'Месяц' }, { value: 'all', label: 'Всё время' },
           ]} />
         ) : (
+          <Segmented<Metric> small value={metric} onChange={setMetric} options={[
+            { value: 'current', label: 'Сейчас' }, { value: 'best', label: 'Рекорд' },
+          ]} />
+        )}
+        {streak && (
           <div className="text-xs text-muted px-1">Идеальные дни подряд: выполнено всё запланированное. Считаются дни, отмеченные вовремя — в тот же день или в ближайшие два.</div>
+        )}
+        {metric === 'percent' && (
+          <div className="text-xs text-muted px-1">Сделано от запланированного, считаются отметки вовремя. Сегодня не считается, пока день не закончился. При равном проценте выше тот, у кого больше отметок.</div>
         )}
       </div>
 
@@ -77,7 +86,7 @@ export function LeaderboardScreen() {
           </>
         )}
       </div>
-      <p className="text-xs text-muted mt-4">Видны только ник, уровень, очки, серии и сколько сделано за сегодня. Названия привычек скрыты, если ты сам не сделал привычку публичной.</p>
+      <p className="text-xs text-muted mt-4">Видны только ник, уровень, очки, серии, процент плана и сколько сделано за сегодня. Названия привычек скрыты, если ты сам не сделал привычку публичной.</p>
 
       {open && <PublicCard row={open} onClose={() => setOpen(null)} />}
     </Screen>
@@ -104,7 +113,8 @@ function TodayRing({ r }: { r: Row }) {
 }
 
 function LbRow({ r, unit, onOpen }: { r: Row; unit: string; onOpen: () => void }) {
-  const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : null;
+  const none = unit === '%' && !r.plan_total;
+  const medal = none ? '·' : r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : null;
   const all = !!r.today_planned && r.today_done! >= r.today_planned;
   return (
     <button onClick={onOpen}
@@ -114,10 +124,15 @@ function LbRow({ r, unit, onOpen }: { r: Row; unit: string; onOpen: () => void }
       <TodayRing r={r} />
       <span className="flex-1 min-w-0">
         <span className="block font-semibold truncate">{r.nickname}{r.is_me && <span className="text-goldink"> · ты</span>}</span>
-        {r.level != null && <span className="block text-xs text-muted">уровень {r.level}{!!r.today_planned && <>
-          {' '}· <span className={`whitespace-nowrap ${all ? 'text-done font-semibold' : ''}`}>сегодня {r.today_done} из {r.today_planned}</span></>}</span>}
+        {r.level != null && <span className="block text-xs text-muted">{(unit !== '%' || !r.today_planned) && `уровень ${r.level}`}{!!r.today_planned && <>
+          {unit !== '%' && ' · '}<span className={`whitespace-nowrap ${all ? 'text-done font-semibold' : ''}`}>сегодня {r.today_done} из {r.today_planned}</span></>}</span>}
       </span>
-      <span className="shrink-0 font-extrabold tabular-nums">{r.value}<span className="text-xs text-muted font-semibold ml-1">{unit}</span></span>
+      {unit === '%' ? (
+        <span className="shrink-0 text-right tabular-nums">
+          <span className="block font-extrabold">{r.plan_total ? `${r.value}%` : '—'}</span>
+          <span className="block text-xs text-muted whitespace-nowrap">{r.plan_total ? `${r.plan_done} из ${r.plan_total}` : 'нет плана'}</span>
+        </span>
+      ) : <span className="shrink-0 font-extrabold tabular-nums">{r.value}<span className="text-xs text-muted font-semibold ml-1">{unit}</span></span>}
     </button>
   );
 }
