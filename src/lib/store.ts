@@ -296,6 +296,15 @@ export async function copyHabit(src: string, p: {
   return h;
 }
 
+/** Отметить разом прошлые дни привычки; возвращает число новых отметок, null — ошибка (уже показана) */
+export async function fillPast(habitId: string, start: ISODate, days: ISODate[]): Promise<number | null> {
+  const { data, error } = await supabase.rpc('fill_past', { p_habit: habitId, p_start: start, p_days: days });
+  if (error) { toast(errText(error)); return null; }
+  await fullResync();
+  refreshSummary();
+  return data as number;
+}
+
 export async function reorder(ids: string[]) {
   const order = new Map(ids.map((id, i) => [id, (i + 1) * 10]));
   const changed = state.habits.filter((h) => order.has(h.id) && order.get(h.id) !== h.sort_order);

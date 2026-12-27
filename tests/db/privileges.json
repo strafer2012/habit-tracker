@@ -27,6 +27,7 @@
  "function check_invite anon",
  "function check_invite authenticated",
  "function copy_habit authenticated",
+ "function fill_past authenticated",
  "function flag_on authenticated",
  "function is_admin authenticated",
  "function leaderboard authenticated",

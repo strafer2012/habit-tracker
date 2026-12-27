@@ -9,6 +9,7 @@ import { IconArchive, IconCheck, IconEdit, IconFlame, IconLeft } from '../../lib
 import { Segmented, toast } from '../../lib/ui';
 import { CircleNo, useHabitNumbers } from './categories';
 import { CopiedFrom } from './CopiedFrom';
+import { FillPast } from './FillPast';
 import { HabitForm } from './HabitForm';
 import { DEFAULT_CFG, loadCfg } from '../xp/PointsHelp';
 
@@ -28,6 +29,7 @@ export function HabitCard({ id }: { id: string }) {
   const soft = !!s.settings?.soft_streak;
   const nums = useHabitNumbers();
   const [editing, setEditing] = useState(false);
+  const [filling, setFilling] = useState(false);
   const [by, setBy] = useState<'week' | 'month'>('week');
   const [extra, setExtra] = useState<Extra | null>(null);
   const [cfg, setCfg] = useState(DEFAULT_CFG);
@@ -138,6 +140,7 @@ export function HabitCard({ id }: { id: string }) {
           <span><i className="inline-block w-2.5 h-2.5 rounded-sm bg-surface2 mr-1 align-[-1px]" />{weekly ? 'без отметки' : 'не по расписанию'}</span>
           {!weekly && <span><i className="inline-block w-2.5 h-2.5 rounded-sm border-2 border-gold mr-1 align-[-1px]" />сегодня</span>}
         </div>
+        {!weekly && !h.archived_at && <button className="btn-ghost w-full mt-3 text-[15px]" onClick={() => setFilling(true)}>Заполнить прошлое</button>}
         {weekly && <p className="text-xs text-muted mt-2">Норма — {h.times_per_week} раз в неделю.</p>}
       </section>
 
@@ -249,6 +252,7 @@ export function HabitCard({ id }: { id: string }) {
         )}
       </div>
 
+      {filling && <FillPast habit={h} onClose={() => setFilling(false)} />}
       {editing && <HabitForm habit={h} onClose={() => setEditing(false)} defaultStart={today} />}
     </div>
   );

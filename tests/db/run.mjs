@@ -222,6 +222,28 @@ await test('рубеж, полученный раньше за заполнен�
   await remark(today);
   assert.deepEqual(await stats(), [7, 7]);
 });
+await test('«Заполнить прошлое»: личная серия растёт, очки и рейтинг нет, чужое и свежие дни нельзя', async () => {
+  const h = ok(await B.from('habits').insert({ title: 'Тренировка', category: 'Тело', sort_order: 71, start_date: today }).select().single());
+  const [x0, [, r0]] = [await xp(B), await stats()];
+  const days = Array.from({ length: 123 }, (_, i) => addDays(today, -i)).filter((_, i) => i !== 50); // со свежими днями и одним пропуском
+  const args = { p_habit: h.id, p_start: addDays(today, -122), p_days: days };
+  bad(await C.rpc('fill_past', args), 'чужая привычка');
+  assert.ok((await mk().rpc('fill_past', args)).error, 'аноним');
+  bad(await B.rpc('fill_past', { ...args, p_start: today }), 'свежая дата');
+  bad(await B.rpc('fill_past', { ...args, p_start: addDays(today, -800) }), 'слишком давно');
+  const t0 = Date.now();
+  assert.equal(ok(await B.rpc('fill_past', args)), 119, '123 дня минус пропуск и три свежих');
+  assert.ok(Date.now() - t0 < 3000, `долго: ${Date.now() - t0} мс`);
+  assert.equal(ok(await B.rpc('fill_past', args)), 0, 'повтор ничего не добавляет');
+  assert.equal(ok(await B.from('habits').select('start_date').eq('id', h.id).single()).start_date, addDays(today, -122));
+  const logs = ok(await B.from('habit_logs').select('date, xp, on_time').eq('habit_id', h.id));
+  assert.ok(logs.every((l) => l.xp === 0 && !l.on_time && l.date < addDays(today, -2)));
+  assert.equal(await xp(B), x0);
+  assert.equal((await stats())[1], r0, 'рейтинг не сдвинулся');
+  ok(await B.from('habit_logs').insert({ habit_id: h.id, date: today, done: true }));
+  assert.equal(await xp(B), x0 + 10, 'обычные отметки после заполнения считаются как всегда');
+  psql(`delete from habits where id = '${h.id}'; select refresh_xp_total('${bId}'); select refresh_user_stats('${bId}');`);
+});
 await test('my_summary отдаёт уровень и серию идеальных дней', async () => {
   const s = ok(await B.rpc('my_summary'))[0];
   assert.equal(s.xp_total, 210);
