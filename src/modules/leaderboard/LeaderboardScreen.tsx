@@ -60,7 +60,7 @@ export function LeaderboardScreen() {
             { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }, { value: 'all', label: 'Всё время' },
           ]} />
         ) : (
-          <div className="text-xs text-muted px-1">Серия идеальных дней подряд (все запланированные привычки выполнены)</div>
+          <div className="text-xs text-muted px-1">Идеальные дни подряд: выполнено всё запланированное. Считаются дни, отмеченные вовремя — в тот же день или в ближайшие два.</div>
         )}
       </div>
 

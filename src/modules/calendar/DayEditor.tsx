@@ -20,7 +20,7 @@ export function DayEditor({ date, onClose }: { date: ISODate; onClose: () => voi
     <Sheet open onClose={onClose} title={`${humanDate(date)}, ${weekdayName(date)}`}>
       <div className="text-muted mb-4">
         {planned.length ? `${done} из ${planned.length} выполнено` : 'Ничего не запланировано'}
-        {age > 2 && <div className="text-xs mt-1">Отметка старше 2 дней попадёт в статистику, но очков не даст.</div>}
+        {age > 2 && <div className="text-xs mt-1">Прошло больше 2 дней: отметка попадёт в твою статистику и серию, но не в очки и рейтинг.</div>}
       </div>
       <div className="flex flex-col gap-2">
         {list.map((h) => {

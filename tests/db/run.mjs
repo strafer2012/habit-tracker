@@ -49,6 +49,8 @@ async function xp(c) {
 }
 
 const A = mk(); // админ (первый пользователь)
+const dbContainer = process.env.DB_CONTAINER || execSync("docker ps --format '{{.Names}}'", { encoding: 'utf8' }).split('\n').find((n) => n.startsWith('supabase_db_'));
+const psql = (sql) => execSync(`docker exec -i ${dbContainer} psql -U postgres -At -v ON_ERROR_STOP=1`, { input: sql, encoding: 'utf8' }).trim();
 let B, C, aId, bId, bHabit;
 
 console.log('Регистрация и приглашения');
@@ -175,17 +177,50 @@ await test('отметка старше 2 дней очков не даёт', as
 await test('будущие дни отмечать нельзя', async () => {
   bad(await B.from('habit_logs').insert({ habit_id: bHabit, date: addDays(today, 1), done: true }), 'future');
 });
-await test('рубеж серии 7 дней: +50 и значок', async () => {
-  // дни -6..-4 старые (без очков), -1 даёт +10 и закрывает серию 7 → +50
+const stats = async () => { const [r] = ok(await B.from('user_stats').select('*')); return [r.win_current, r.rank_current]; };
+// Как будто отметки ставили вовремя: сдвигаем в прошлое появление привычки и признак отметок
+const asIfOnTime = (n) => psql(`alter table habit_logs disable trigger user; update habit_logs set on_time = true where habit_id = '${bHabit}' and date >= '${addDays(today, -n)}'; alter table habit_logs enable trigger user;
+  update habits set created_at = now() - interval '${n} days' where id = '${bHabit}';`);
+const remark = async (d) => { for (const done of [false, true]) ok(await B.from('habit_logs').upsert({ habit_id: bHabit, date: d, done }, { onConflict: 'habit_id,date' })); };
+await test('заполненное прошлое растит личную серию, но не рейтинг и не бонусы', async () => {
   for (const n of [6, 5, 4]) ok(await B.from('habit_logs').insert({ habit_id: bHabit, date: addDays(today, -n), done: true }));
   assert.equal(await xp(B), 50);
   ok(await B.from('habit_logs').insert({ habit_id: bHabit, date: addDays(today, -1), done: true }));
-  // вчера +10; серия до сегодня = 7 → рубеж +50; 7 идеальных дней → значок «Идеальная неделя» +100
+  assert.equal(await xp(B), 60, 'только +10 за вчера, без рубежа и значка');
+  assert.deepEqual(await stats(), [7, 3], 'дни до появления привычки рейтинг не растят и не рвут');
+  assert.ok((await B.from('habit_logs').update({ on_time: true }).eq('habit_id', bHabit)).error, 'on_time клиент писать не может');
+});
+await test('поздняя отметка уже существовавшей привычки рвёт серию рейтинга, но не личную', async () => {
+  asIfOnTime(6);
+  psql(`alter table habit_logs disable trigger user; update habit_logs set on_time = false where habit_id = '${bHabit}' and date = '${addDays(today, -4)}'; alter table habit_logs enable trigger user;`);
+  await remark(today);
+  assert.deepEqual(await stats(), [7, 4]);
+  assert.equal(await xp(B), 60);
+});
+await test('новая привычка с датой начала в прошлом не рвёт честную серию рейтинга', async () => {
+  asIfOnTime(6);
+  const h = ok(await B.from('habits').insert({ title: 'С августа', category: 'Тело', sort_order: 70, start_date: addDays(today, -100) }).select().single());
+  ok(await B.from('habit_logs').insert({ habit_id: h.id, date: today, done: true }));
+  assert.deepEqual(await stats(), [1, 7]);
+  psql(`delete from habits where id = '${h.id}'; delete from user_badges where user_id = '${bId}' and badge = 'perfect_week';
+    delete from xp_events where user_id = '${bId}' and badge = 'perfect_week'; update user_stats set rank_best = 0 where user_id = '${bId}'; select refresh_xp_total('${bId}');`);
+});
+await test('рубеж серии 7 дней вовремя: +50 и значок', async () => {
+  await remark(today);
+  // 30 + 30 (идеальный день) + рубеж 50 + «Идеальная неделя» 100
   assert.equal(await xp(B), 210);
   const badges = ok(await B.from('user_badges').select('badge'));
   assert.ok(badges.some((b) => b.badge === 'streak_7'));
   assert.ok(badges.some((b) => b.badge === 'first_check'));
   assert.ok(badges.some((b) => b.badge === 'perfect_week'));
+});
+await test('рубеж, полученный раньше за заполненное прошлое, не отнимается', async () => {
+  psql(`alter table habit_logs disable trigger user; update habit_logs set on_time = false where habit_id = '${bHabit}' and date < '${addDays(today, -2)}'; alter table habit_logs enable trigger user;`);
+  ok(await B.from('habit_logs').upsert({ habit_id: bHabit, date: addDays(today, -1), done: true }, { onConflict: 'habit_id,date' }));
+  assert.equal(await xp(B), 210);
+  asIfOnTime(6);
+  await remark(today);
+  assert.deepEqual(await stats(), [7, 7]);
 });
 await test('my_summary отдаёт уровень и серию идеальных дней', async () => {
   const s = ok(await B.rpc('my_summary'))[0];
@@ -549,8 +584,6 @@ await test('участник не может модерировать, чита�
 
 console.log('Безопасность (аудит)');
 // Прямой SQL к локальной базе — для проверки прав и сценариев, недоступных через API.
-const dbContainer = process.env.DB_CONTAINER || execSync("docker ps --format '{{.Names}}'", { encoding: 'utf8' }).split('\n').find((n) => n.startsWith('supabase_db_'));
-const psql = (sql) => execSync(`docker exec -i ${dbContainer} psql -U postgres -At -v ON_ERROR_STOP=1`, { input: sql, encoding: 'utf8' }).trim();
 
 await test('через public_profiles нельзя менять, удалять и создавать профили', async () => {
   const before = ok(await A.from('profiles').select('nickname').eq('user_id', aId).single()).nickname;
