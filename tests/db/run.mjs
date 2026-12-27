@@ -937,6 +937,31 @@ await test('«👁»: считаются только открывшие чат 
   bad(await mk().rpc('chat_views', { p_ids: [m.id] }), 'аноним');
 });
 
+console.log('Удаление участника');
+await test('участник удаляется целиком, у остальных ничего не меняется', async () => { // последним: Боба больше нет
+  const n = (sql) => Number(psql(sql));
+  assert.ok(n(`select count(*) from habit_logs where user_id='${bId}'`) > 0, 'есть отметки');
+  assert.ok(n(`select count(*) from chat_messages where user_id='${bId}'`) > 0, 'есть сообщения');
+  ok(await B.from('events').insert({ kind: 'birthday', title: 'Мама', month: 5, day: 5 }));
+  const bobMsg = n(`select max(id) from chat_messages where user_id='${bId}'`);
+  const reply = async (text) => ok(await A.from('chat_messages').insert({ text, reply_to: bobMsg }).select('id').single()).id;
+  const live = await reply(`ответ Бобу ${rnd}`), gone = await reply(`удалённый ответ Бобу ${rnd}`);
+  ok(await A.from('chat_messages').update({ deleted_at: new Date().toISOString() }).eq('id', gone));
+  // xp_total и серии остальных до и после
+  const others = () => psql(`select user_id, (select coalesce(sum(points),0) from xp_events x where x.user_id=p.user_id), (select count(*) from habit_logs l where l.user_id=p.user_id),
+    (select count(*) from habits h where h.user_id=p.user_id), (select count(*) from chat_messages m where m.user_id=p.user_id),
+    (select (win_best, rank_best) from user_stats s where s.user_id=p.user_id) from profiles p where user_id <> '${bId}' order by 1`);
+  const before = others();
+  psql(`delete from auth.users where id='${bId}';`);
+  for (const t of psql(`select table_name from information_schema.columns c join information_schema.tables t using (table_schema, table_name)
+      where table_schema='public' and column_name='user_id' and table_type='BASE TABLE'`).trim().split('\n'))
+    assert.equal(n(`select count(*) from public.${t} where user_id='${bId}'`), 0, `остались строки в ${t}`);
+  assert.equal(others(), before);
+  assert.equal(psql(`select string_agg(coalesce(reply_to::text, 'нет') || ' ' || text, '; ' order by id) from chat_messages where id in (${live}, ${gone})`),
+    `нет ответ Бобу ${rnd}; нет ·`, 'ответы целы и ни к чему не привязаны');
+  assert.equal(n('select count(*) from chat_messages m where reply_to is not null and not exists (select 1 from chat_messages c where c.id = m.reply_to)'), 0);
+});
+
 console.log(`\n${passed} пройдено, ${failures.length} упало`);
 if (failures.length) process.exit(1);
 process.exit(0);
